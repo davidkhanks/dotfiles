@@ -211,9 +211,11 @@ SATA drive, and the firmware boots it through the **fallback** path
   disconnect the other two drives, so only one ESP exists to find.
 - Before installing, consider recreating a named entry for Omarchy's Limine so
   there is a way back in if the fallback path gets overwritten:
-  `sudo efibootmgr -c -d /dev/disk/by-id/ata-Samsung_SSD_850_EVO_500GB_S21HNSAG131711J -p 1 -L Limine -l '\EFI\LIMINE\LIMINE_X64.EFI'`
-  (the whole SATA disk by stable id; its ESP is partition 1). Check the file
-  exists on the SATA ESP first.
+  `sudo efibootmgr -c -d /dev/disk/by-id/ata-Samsung_SSD_850_EVO_500GB_<serial> -p 1 -L Limine -l '\EFI\LIMINE\LIMINE_X64.EFI'`
+  (the whole SATA disk by stable id; its ESP is partition 1). Fill in
+  `<serial>` from `ls /dev/disk/by-id/ | grep 850_EVO`, taking the entry
+  without a `-partN` suffix -- the serial is kept out of this public repo.
+  Check the file exists on the SATA ESP first.
 
 Afterwards:
 
