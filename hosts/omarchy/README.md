@@ -7,7 +7,7 @@ Machine-specific files for this desktop. **Nothing here is portable.**
 | Board | ASUS TUF GAMING B850M-PLUS WIFI7 (rebuilt 2026-12; was ASRock Z390 ITX) |
 | CPU | AMD Ryzen 7 9800X3D (was Intel i9-9900K) |
 | GPU | NVIDIA RTX 3070 |
-| Storage | SATA SSD 466G (Omarchy) · Intel 660p 1TB (Windows) · WD Blue SN550 1TB (CachyOS) |
+| Storage | SATA SSD 466G (Omarchy) · Intel 660p 1TB (Windows 11) · WD Blue SN550 1TB (CachyOS) |
 
 ## What lives here and why
 
@@ -68,7 +68,7 @@ and commit, or the change exists only on this machine's disk.
 | Drive | Holds | Layout |
 |---|---|---|
 | SATA SSD, 465.8G | **Omarchy** | 2G ESP at `/boot`, LUKS + btrfs root |
-| Intel SSDPEKNW010T8 (660p), 953.9G | **Windows** | 100M ESP, 16M MSR, NTFS, 509M recovery |
+| Intel SSDPEKNW010T8 (660p), 953.9G | **Windows 11** | 200M ESP, 16M MSR, NTFS, 892M recovery |
 | WDC WDS100T2B0C (Blue SN550), 931.5G | **CachyOS** | 4G ESP, LUKS root |
 
 **`nvmeXn1` numbers are not stable across boots.** They follow PCIe probe order,
@@ -131,7 +131,29 @@ manually:
 limine-scan          # pick Windows Boot Manager, then CachyOS
 ```
 
-then set `timeout: no` in `/boot/limine.conf` for a menu that waits for input.
+then set `timeout: no` in `/boot/limine.conf` for a menu that waits for input,
+and retitle the Windows entry (`limine-scan` names it after the boot manager).
+
+### Windows 11
+
+Reinstalled 2026-12, replacing Windows 10 on the same 660p. The installer
+recreated the partition table, so the ESP got a new PARTUUID and the old menu
+entry pointed at nothing. The current entry:
+
+```
+/Windows 11
+comment: Windows Boot Manager
+comment: order-priority=20
+protocol: efi
+path: uuid(1fa094a1-afe4-4dc0-94db-5ad3dce26d0c):/EFI/Microsoft/Boot/bootmgfw.efi
+```
+
+After any Windows reinstall, get the new ESP's PARTUUID from
+`lsblk -o NAME,MODEL,PARTTYPENAME,PARTUUID` (the `EFI System` partition on the
+INTEL drive) and swap it into that `path:` line. A hand edit is safe because
+`ENABLE_ENROLL_LIMINE_CONFIG` is off in `/etc/limine-entry-tool.conf`; if that
+is ever turned on, run `limine-enroll-config` after editing or Limine will
+refuse to boot.
 The Omarchy entry is renamed `Quattro`; `comment: kernel-id=linux` is what makes
 that survive kernel updates, so leave it in place.
 
@@ -149,7 +171,8 @@ protocol: efi
 path: uuid(4c426829-ef15-4bc5-8205-983acb45f4aa):/EFI/limine/limine_x64.efi
 ```
 
-That PARTUUID is `nvme1n1p1` as partitioned on 2026-09-22; repartitioning the
+That PARTUUID is the SN550's ESP as partitioned on 2026-09-22 (it was
+`nvme1n1p1` then and is `nvme0n1p1` on the new board — see above); repartitioning the
 drive changes it. Look it up with `lsblk -o NAME,SIZE,PARTUUID` rather than
 trusting this value after any disk work.
 
@@ -157,22 +180,21 @@ trusting this value after any disk work.
 UEFI's uppercase form, which is *not* what sits on the FAT filesystem. Mount the
 ESP and look rather than copying what `efibootmgr` displays.
 
-Firmware boot order, after correcting what the installer did:
+Firmware boot order on the new board (2026-12-03). The board swap brought fresh
+NVRAM, so the firmware rebuilt its list from what it found on the disks:
 
 ```
-0002,000C,0010,0001,0000
-  |    |    |    |    `--- Windows
-  |    |    |    `-------- CachyOS Limine
-  |    |    `------------- CachyOS fallback  \EFI\BOOT\BOOTX64.EFI
-  |    `------------------ Omarchy fallback  \EFI\BOOT\BOOTX64.EFI
-  `----------------------- Omarchy Limine    <- the top-level menu
+0002,0000,0001
+  |    |    `--- CachyOS fallback   \EFI\BOOT\BOOTX64.EFI   (SN550)
+  |    `-------- Windows Boot Manager                        (660p)
+  `------------- Omarchy fallback   \EFI\BOOT\BOOTX64.EFI   (SATA)  <- the top-level menu
 ```
 
-Omarchy's own fallback sits second on purpose: if `LIMINE_X64.EFI` ever fails to
-load, the firmware tries the other binary on the *same* ESP before reaching for
-another drive, so a damaged file still lands you in your own menu. The CachyOS
-entries are kept rather than deleted — they are a direct route in if Omarchy's
-ESP is ever damaged.
+The old build's extra entries — a named `Limine` entry for
+`\EFI\LIMINE\LIMINE_X64.EFI` and a named CachyOS Limine entry — did not survive
+the swap. The Omarchy menu is now reached **only** through the fallback path,
+so if an installer overwrites `\EFI\BOOT\BOOTX64.EFI` on the SATA ESP there is
+no named entry to fall back on (see the precautions below).
 
 ### Replacing it again
 
@@ -187,9 +209,11 @@ SATA drive, and the firmware boots it through the **fallback** path
 
 - Point the installer at the target drive's own ESP. Safest is to physically
   disconnect the other two drives, so only one ESP exists to find.
-- A named `Limine` UEFI entry pointing at `\EFI\LIMINE\LIMINE_X64.EFI` also
-  exists. If the fallback path gets overwritten, select that from the firmware
-  boot menu to get back in.
+- Before installing, consider recreating a named entry for Omarchy's Limine so
+  there is a way back in if the fallback path gets overwritten:
+  `sudo efibootmgr -c -d /dev/disk/by-id/ata-Samsung_SSD_850_EVO_500GB_S21HNSAG131711J -p 1 -L Limine -l '\EFI\LIMINE\LIMINE_X64.EFI'`
+  (the whole SATA disk by stable id; its ESP is partition 1). Check the file
+  exists on the SATA ESP first.
 
 Afterwards:
 
