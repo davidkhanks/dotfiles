@@ -39,7 +39,8 @@
 #
 # ADDING A SERVICE is a menu row, not a code change: enrol it on the key, then
 # add a row to omarchy/.config/omarchy/extensions/omarchy-menu.jsonc with
-# "action": "otp <Issuer>". Nothing here needs touching.
+# "action": "otp <Issuer>". Nothing here needs touching. `otp-add` (menu:
+# OTP > Add Account) does both, and `otp-add --cheat` lists the raw commands.
 #
 # The code is shown in the success notification as well as copied. That is a
 # deliberate trade: an authenticator app displays codes the same way, it beats

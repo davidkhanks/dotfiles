@@ -136,7 +136,9 @@
   // No floating terminal here, unlike the System rows: otp prints
   // nothing to stdout and reports purely through notifications.
   //
-  // ADDING A SERVICE IS ONE ROW AND NO CODE. `otp` takes the account as its
+  // ADDING A SERVICE: run OTP > Add Account (bin/.local/bin/otp-add), which
+  // enrolls the key and writes the row. By hand it is one row and no code.
+  // `otp` takes the account as its
   // first argument and matches it against the stored "<issuer>:<name>", so a
   // new service means enrolling it on the key and adding a row here with
   // "action": "otp <Issuer>". The query must match exactly one account --
@@ -196,5 +198,39 @@
     "description": "Copy a Gusto MFA code to the clipboard — payroll paycheck paystub w2 tax benefits",
     "aliases": ["gusto", "payroll", "paycheck", "paystub", "w2", "benefits"],
     "action": "otp Gusto"
+  },
+
+  // otp-add: new rows go above this line
+  // ---------------------------------------------------------------------
+  // OTP > Add Account / Cheat Sheet
+  //
+  // bin/.local/bin/otp-add walks through enrolling a new account: QR code
+  // from the screen or a pasted setup key, confirm the names, add it to the
+  // key, copy a first code for the website, and optionally write the
+  // "OTP > <Issuer>" row. It inserts that row directly ABOVE the marker
+  // line above, so services stay together and these two rows stay last.
+  // Keep the marker text exactly as is; otp-add searches for it.
+  //
+  // Icons rendered from JetBrainsMonoNerdFont-Regular.ttf to check them:
+  // U+F0309 is key-plus, U+F0432 is a QR code. Both are above U+FFFF, so
+  // they are literal glyphs written with Python chr(), like the rows above.
+  //
+  // Floating terminal: the wizard is interactive, and the cheat sheet is
+  // printed text that omarchy-show-done keeps on screen until a keypress.
+  // ---------------------------------------------------------------------
+  "otp.add": {
+    "icon": "󰌉",
+    "label": "Add Account",
+    "description": "Enroll a new 2FA account on the YubiKey from a QR code or setup key — new totp authenticator",
+    "aliases": ["otp-add", "add-otp", "new-otp", "enroll"],
+    "action": "omarchy-launch-floating-terminal-with-presentation 'otp-add'"
+  },
+
+  "otp.cheat": {
+    "icon": "󰐲",
+    "label": "Cheat Sheet",
+    "description": "ykman OATH commands: add, list, rename, delete accounts by hand",
+    "aliases": ["otp-cheat", "otp-help", "ykman"],
+    "action": "omarchy-launch-floating-terminal-with-presentation 'otp-add --cheat'"
   },
 }

@@ -1,0 +1,364 @@
+#!/usr/bin/env bash
+#
+# otp-add -- walk through enrolling a new TOTP account on the YubiKey.
+#
+#   otp-add            interactive wizard (Omarchy menu: OTP > Add Account)
+#   otp-add --cheat    print the raw ykman commands, for doing it by hand
+#
+# The companion to `otp`, which reads codes back out. Enrolling is rare enough
+# that the commands never stick, so this does the whole round trip:
+#
+#   1. checks the key is present and its OATH password is remembered here
+#   2. takes the secret from a QR code on screen (grim + slurp + zbarimg) or
+#      from a pasted setup key
+#   3. lets you confirm the issuer and account name, and whether a touch is
+#      required for each code
+#   4. adds it with `ykman oath accounts uri`
+#   5. copies a first code with `otp`, which the website asks for to finish
+#   6. optionally appends an "OTP > <Issuer>" row to the Omarchy menu
+#
+# THE SECRET NEVER TOUCHES A COMMAND LINE. argv is readable by every user via
+# /proc/<pid>/cmdline, and a shell history keeps it forever. Here it travels
+# only through environment variables of short-lived child processes
+# (/proc/<pid>/environ is owner-only) and a pipe into ykman, which reads a
+# missing URI argument from stdin when stdin is not a terminal
+# (ykman/_cli/util.py:click_prompt). The QR screenshot is written to
+# $XDG_RUNTIME_DIR -- a per-user tmpfs -- and deleted as soon as it is read.
+#
+# The OATH password has to be remembered BEFORE the URI is piped in. ykman
+# reads the URI first and only then opens the session; with stdin already at
+# EOF, its password prompt has nothing to read and the add aborts after the
+# secret was handed over. The preflight guarantees the password is known.
+#
+# `otp <query>` must match exactly ONE account, and ykman matches by
+# case-insensitive substring of "<issuer>:<name>" (exact match wins). So a
+# second Google account makes `otp Google` ambiguous. The wizard checks both
+# directions and, when the issuer alone is ambiguous, writes the menu row with
+# the full "<Issuer>:<name>" instead.
+#
+# New menu rows are inserted above the "otp-add: new rows go above this line"
+# marker in omarchy-menu.jsonc, so they stay grouped with the other services
+# and above the Add Account row. The menu watches that file and picks the row
+# up live. The file is a stow symlink into ~/dotfiles, so it is edited in
+# place (never replaced) and the change lands in the repo for you to commit.
+
+set -uo pipefail
+
+MENU="$HOME/.config/omarchy/extensions/omarchy-menu.jsonc"
+MARKER='// otp-add: new rows go above this line'
+KEY_ICON=$'\U000F0306'   # Material Design "key", as the generic service icon
+
+cheat() {
+  cat <<'EOF'
+YubiKey OTP -- cheat sheet
+
+  Everyday
+    otp <Issuer>                  copy a code (also on the Omarchy menu: OTP)
+                                  quote names with spaces: otp "My Bank"
+    otp --list                    accounts stored on the key
+    otp --unlock                  remember the OATH password on this machine
+
+  Adding  (or just run: otp-add)
+    ykman oath accounts uri -t
+        then paste the otpauth:// URI at the prompt
+    ykman oath accounts add -t -i <Issuer> "<account>"
+        then paste the setup key at the prompt
+    QR code on screen -> URI:
+        grim -g "$(slurp)" - | zbarimg -q --raw -
+    -t = require a touch for each code. Leave the secret off the command
+    line; ykman prompts for it and it stays out of shell history.
+
+  Changing
+    ykman oath accounts rename "<Issuer:account>" "<NewIssuer:account>"
+    ykman oath accounts delete "<Issuer:account>"
+
+  Menu rows
+    ~/.config/omarchy/extensions/omarchy-menu.jsonc
+    a row is just:  "action": "otp <Issuer>"
+EOF
+}
+
+case ${1:-} in
+  -h|--help) sed -n '3,6p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+  --cheat)   cheat; exit 0 ;;
+  '')        ;;
+  *)         echo "otp-add: unknown option '$1' (try --help)" >&2; exit 2 ;;
+esac
+
+if [[ ! -t 0 ]]; then
+  notify-send -a "OTP" -u critical "otp-add needs a terminal" \
+    "Run it from the Omarchy menu (OTP > Add Account) or a terminal." 2>/dev/null
+  echo "otp-add must be run in a terminal." >&2
+  exit 1
+fi
+
+for c in ykman gum python3; do
+  command -v "$c" >/dev/null || { echo "otp-add: $c is not installed." >&2; exit 1; }
+done
+
+say()  { gum style --foreground 4 --bold "$*"; }
+note() { gum style --faint "$*"; }
+warn() { gum style --foreground 3 "! $*"; }
+fail() { gum style --foreground 1 --bold "✗ $*"; }
+ok()   { gum style --foreground 2 "✓ $*"; }
+
+# No "press a key" pause: the menu launches this through
+# omarchy-launch-floating-terminal-with-presentation, whose omarchy-show-done
+# already waits on Done/Failed. Run from a terminal, it simply returns.
+finish() { exit "${1:-0}"; }
+
+# --- python helpers ----------------------------------------------------------
+# Inputs arrive in environment variables, never argv (see the header).
+#   inspect: OTP_URI or OTP_SECRET  -> one \x1f-separated line describing it
+#   build:   the same, plus OTP_ISSUER and OTP_NAME -> the otpauth:// URI
+py_otp() {
+  python3 -I - "$1" <<'PY'
+import base64, binascii, os, sys
+from urllib.parse import urlparse, parse_qs, unquote, quote, urlencode
+
+mode = sys.argv[1]
+uri = os.environ.get("OTP_URI", "").strip()
+raw = os.environ.get("OTP_SECRET", "")
+
+def die(msg):
+    print(msg, file=sys.stderr); sys.exit(1)
+
+def clean_secret(s):
+    s = "".join(s.split()).replace("-", "").upper().rstrip("=")
+    if not s:
+        die("The setup key is empty.")
+    try:
+        base64.b32decode(s + "=" * (-len(s) % 8))
+    except (binascii.Error, ValueError):
+        die("That is not a valid setup key (expected letters A-Z and digits 2-7).")
+    return s
+
+fields = {"type": "totp", "issuer": "", "name": "", "digits": "6",
+          "period": "30", "algorithm": "SHA1"}
+
+if uri:
+    if uri.startswith("otpauth-migration://"):
+        die("That is a Google Authenticator EXPORT code, which packs several\n"
+            "accounts into one QR. Use the site's own setup QR instead.")
+    u = urlparse(uri)
+    if u.scheme != "otpauth":
+        die("The QR code is not an authenticator code (no otpauth:// URI).")
+    fields["type"] = u.netloc.lower()
+    q = {k.lower(): v[0] for k, v in parse_qs(u.query).items()}
+    label = unquote(u.path.lstrip("/"))
+    if ":" in label:
+        li, ln = label.split(":", 1)
+        fields["issuer"], fields["name"] = li.strip(), ln.strip()
+    else:
+        fields["name"] = label.strip()
+    if q.get("issuer"):
+        fields["issuer"] = q["issuer"].strip()
+    for k in ("digits", "period", "algorithm"):
+        if q.get(k):
+            fields[k] = q[k].strip()
+    secret = clean_secret(q.get("secret", ""))
+else:
+    secret = clean_secret(raw)
+
+if fields["type"] != "totp":
+    die(f"This is a {fields['type'].upper()} account; otp-add handles TOTP only.\n"
+        "Add it by hand: otp-add --cheat")
+fields["algorithm"] = fields["algorithm"].upper()
+if fields["algorithm"] not in ("SHA1", "SHA256", "SHA512"):
+    die(f"Unsupported algorithm {fields['algorithm']}.")
+if fields["digits"] not in ("6", "7", "8"):
+    die(f"Unsupported digit count {fields['digits']}.")
+
+if mode == "inspect":
+    print("\x1f".join(fields[k] for k in
+                    ("issuer", "name", "digits", "period", "algorithm")))
+elif mode == "build":
+    issuer = os.environ.get("OTP_ISSUER", "").strip()
+    name = os.environ.get("OTP_NAME", "").strip()
+    if not issuer or not name:
+        die("Issuer and account name are both required.")
+    if ":" in issuer:
+        die("The issuer cannot contain ':'.")
+    if len(f"{issuer}:{name}".encode()) > 64:
+        die("Issuer + account name must fit in 64 bytes; shorten one of them.")
+    params = {"secret": secret, "issuer": issuer, "digits": fields["digits"],
+              "period": fields["period"], "algorithm": fields["algorithm"]}
+    print(f"otpauth://totp/{quote(issuer)}:{quote(name)}?{urlencode(params)}")
+PY
+}
+
+# --- 1. preflight ------------------------------------------------------------
+say "Add an account to the YubiKey"
+note "Codes for the new account will come from: otp <Issuer>, or the OTP menu."
+echo
+
+# Captured, not piped into `grep -q`: under pipefail that is a SIGPIPE race
+# (see CLAUDE.md), and here it would loop on "No YubiKey" with a key present.
+until keys=$(ykman list 2>/dev/null) && [[ -n $keys ]]; do
+  warn "No YubiKey found."
+  gum confirm "Plug it in, then try again?" || finish 1
+done
+
+if ! existing=$(ykman oath accounts list </dev/null 2>/dev/null); then
+  warn "This machine does not have the key's OATH password remembered yet."
+  note "Enter it once below; ykman stores a derived key so it stops asking."
+  ykman oath access remember || { fail "Could not unlock the OATH applet."; finish 1; }
+  existing=$(ykman oath accounts list </dev/null) || { fail "Still locked."; finish 1; }
+fi
+ok "YubiKey found, OATH applet unlocked ($(grep -c . <<<"$existing") accounts stored)"
+echo
+
+# --- 2. the secret -----------------------------------------------------------
+note "On the website, open the 2FA / authenticator-app setup page first."
+choice=$(gum choose --header "Where is the setup code?" \
+  "Scan a QR code on screen" \
+  "Type or paste the setup key" \
+  "Show the command cheat sheet" \
+  "Quit") || finish 1
+
+OTP_URI="" OTP_SECRET=""
+case $choice in
+  Scan*)
+    command -v grim >/dev/null && command -v slurp >/dev/null && command -v zbarimg >/dev/null || {
+      fail "Needs grim, slurp and zbarimg (package: zbar)."; finish 1; }
+    note "Make sure the QR code is visible (move this window if it covers it)."
+    gum input --placeholder "Press Enter, then drag a box around the QR code" >/dev/null || finish 1
+    region=$(slurp 2>/dev/null) || { fail "Selection cancelled."; finish 1; }
+    img=$(mktemp -p "${XDG_RUNTIME_DIR:-/tmp}" otp-qr.XXXXXX.png) || finish 1
+    trap 'rm -f "$img"' EXIT
+    grim -g "$region" "$img" 2>/dev/null || { fail "Screenshot failed."; finish 1; }
+    OTP_URI=$(zbarimg -q --raw "$img" 2>/dev/null | head -1)
+    rm -f "$img"
+    [[ -n $OTP_URI ]] || {
+      fail "No QR code found in that area. Try a bigger box, or use the setup key."
+      finish 1; }
+    ;;
+  Type*)
+    note "Most sites show it under \"can't scan the code?\". Spaces are fine."
+    OTP_SECRET=$(gum input --password --placeholder "setup key") || finish 1
+    ;;
+  Show*)
+    echo; cheat; finish 0 ;;
+  *) finish 0 ;;
+esac
+
+info=$(OTP_URI="$OTP_URI" OTP_SECRET="$OTP_SECRET" py_otp inspect 2>&1) || {
+  fail "$info"; finish 1; }
+# \x1f, not a tab: tabs are IFS whitespace, so read would collapse the two
+# empty leading fields a pasted setup key produces and shift every value left.
+IFS=$'\x1f' read -r issuer name digits period algorithm <<<"$info"
+ok "Setup code read ($digits digits, ${period}s, $algorithm)"
+echo
+
+# --- 3. names and touch ------------------------------------------------------
+issuer=$(gum input --value "$issuer" --placeholder "e.g. GitHub" \
+  --header "Issuer -- the service name; it is what 'otp <Issuer>' searches for") || finish 1
+name=$(gum input --value "$name" --placeholder "e.g. you@example.com" \
+  --header "Account -- your username or email at $issuer") || finish 1
+issuer=${issuer//:/}
+[[ -n $issuer && -n $name ]] || { fail "Both an issuer and an account are needed."; finish 1; }
+full="$issuer:$name"
+
+force=()
+if grep -qxF -- "$full" <<<"$existing"; then
+  warn "\"$full\" is already on the key."
+  gum confirm --default=false "Overwrite it? The old secret stops working." || finish 1
+  force=(-f)
+fi
+
+# Will `otp <Issuer>` find exactly this one? ykman: exact match wins, else
+# case-insensitive substring. Also check no EXISTING issuer query breaks.
+others=$(grep -vxF -- "$full" <<<"$existing" || true)
+query=$issuer
+if grep -qiF -- "$issuer" <<<"$others"; then
+  warn "'otp $issuer' would also match: $(grep -iF -- "$issuer" <<<"$others" | paste -sd, -)"
+  note "  The menu row will use the full name '$full' instead."
+  query=$full
+fi
+while IFS= read -r acct; do
+  [[ -z $acct ]] && continue
+  oi=${acct%%:*}
+  [[ ${oi,,} == "${issuer,,}" ]] && continue   # already reported above
+  if [[ ${full,,} == *"${oi,,}"* ]]; then
+    warn "'otp $oi' would now match this account too; use 'otp $acct' for that one."
+  fi
+done <<<"$others"
+
+touch_flag=(-t)
+gum confirm "Require a touch on the key for each code? (recommended)" || touch_flag=()
+
+echo
+say "About to add"
+gum style --border rounded --padding "0 2" \
+  "Issuer   $issuer" "Account  $name" \
+  "Code     $digits digits every ${period}s ($algorithm)" \
+  "Touch    $([[ ${#touch_flag[@]} -gt 0 ]] && echo required || echo not required)" \
+  "Command  otp $(printf %q "$query")"
+gum confirm "Add it to the YubiKey?" || finish 1
+
+# --- 4. add ------------------------------------------------------------------
+if ! out=$(OTP_URI="$OTP_URI" OTP_SECRET="$OTP_SECRET" OTP_ISSUER="$issuer" OTP_NAME="$name" \
+             py_otp build | ykman oath accounts uri "${touch_flag[@]}" "${force[@]}" 2>&1); then
+  fail "ykman could not add it:"; echo "$out"; finish 1
+fi
+unset OTP_URI OTP_SECRET
+ok "Added \"$full\" to the YubiKey"
+echo
+
+# --- 5. first code -----------------------------------------------------------
+note "The website now asks for a code to confirm the setup."
+while gum confirm "Copy a code now?$([[ ${#touch_flag[@]} -gt 0 ]] && echo ' (touch the key when it blinks)')"; do
+  if otp "$query"; then
+    ok "Code copied -- paste it into the website."
+  else
+    fail "Could not get a code (see the notification)."
+  fi
+  note "Run it again if the site says the code expired."
+done
+echo
+
+# --- 6. menu row -------------------------------------------------------------
+slug=$(tr '[:upper:]' '[:lower:]' <<<"$issuer" | tr -cs 'a-z0-9' '-' | sed 's/^-*//; s/-*$//')
+if [[ ! -f $MENU ]]; then
+  note "No $MENU here; skipping the menu row."
+elif grep -qF "\"otp.$slug\"" "$MENU"; then
+  note "The menu already has an otp.$slug row; leaving it."
+elif ! grep -qF -- "$MARKER" "$MENU"; then
+  warn "The menu file has no otp-add marker; add the row by hand (otp-add --cheat)."
+elif gum confirm "Add \"$issuer\" to the Omarchy menu under OTP?"; then
+  if err=$(MENU="$MENU" MARKER="$MARKER" SLUG="$slug" ISSUER="$issuer" QUERY="$query" \
+             ICON="$KEY_ICON" python3 -I - 2>&1 <<'PY'
+import json, os, shlex
+path, marker = os.environ["MENU"], os.environ["MARKER"]
+slug, issuer, query = os.environ["SLUG"], os.environ["ISSUER"], os.environ["QUERY"]
+# The action is a shell command, so an issuer with a space must be quoted or
+# otp would only see its first word. Written field by field (not one
+# json.dumps of the dict) to match the one-line aliases of the other rows.
+j = lambda v: json.dumps(v, ensure_ascii=False)
+fields = [
+    ("icon", j(os.environ["ICON"])),
+    ("label", j(issuer)),
+    ("description", j(f"Copy a {issuer} MFA code to the clipboard")),
+    ("aliases", j([slug])),
+    ("action", j(f"otp {shlex.quote(query)}")),
+]
+inner = ",\n".join(f'    "{k}": {v}' for k, v in fields)
+block = f'  "otp.{slug}": {{\n{inner}\n  }},\n\n'
+with open(path, encoding="utf-8") as f:   # open() follows the stow symlink;
+    text = f.read()                        # writing in place keeps the link.
+i = text.index(marker)
+i = text.rindex("\n", 0, i) + 1            # start of the marker's line
+with open(path, "w", encoding="utf-8") as f:
+    f.write(text[:i] + block + text[i:])
+PY
+  ); then
+    ok "Menu row added: OTP > $issuer"
+    note "It is in ~/dotfiles (omarchy-menu.jsonc); commit it when you are happy."
+  else
+    fail "Could not edit the menu: $err"
+  fi
+fi
+
+echo
+ok "Done. Later: otp $(printf %q "$query")  (or the OTP menu)"
+finish 0

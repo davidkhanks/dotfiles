@@ -77,8 +77,11 @@ PACKAGES_CORE=(stow git starship tmux fzf neovim tree-sitter-cli)
 #                       a guarantee. Without it otp's status and errors are
 #                       silent -- the one failure mode worth spending a package
 #                       to avoid, since a keybind has no terminal to print to.
+#   zbar             -- zbarimg, which otp-add uses to read a 2FA setup QR code
+#                       from a screenshot. Without it the wizard still works
+#                       from a pasted setup key; only the QR option fails.
 PACKAGES_YUBIKEY=(libfido2 yubikey-manager yubico-piv-tool pcsclite lxqt-openssh-askpass
-                  wl-clipboard libnotify)
+                  wl-clipboard libnotify zbar)
 PACKAGES_AGE=(age age-plugin-yubikey sops)  # age-based secret tooling
 #   aws-cli-v2 -- the AWS CLI. Explicitly v2, not the `aws-cli` package, which
 #                 is v1; they conflict and v2 provides the same `aws` binary.
