@@ -17,21 +17,27 @@ case "${1:-}" in -h|--help) sed -n '3,14p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;
 DUR="${1:-1800}"
 OUT="${2:-$HOME/thermal-$(date +%Y%m%d-%H%M%S).csv}"
 
+# First hwmon whose name matches any of the given glob patterns.
 hwmon_by_name() {
-  local n
+  local n pat
   for d in /sys/class/hwmon/hwmon*; do
     n=$(cat "$d/name" 2>/dev/null) || continue
-    [[ $n == "$1" ]] && { echo "$d"; return 0; }
+    for pat in "$@"; do
+      # shellcheck disable=SC2053  # glob match is the point
+      [[ $n == $pat ]] && { echo "$d"; return 0; }
+    done
   done
   return 1
 }
 
-H=$(hwmon_by_name nct6791) || { echo "nct6791 hwmon not found (is nct6775 loaded?)" >&2; exit 1; }
-C=$(hwmon_by_name coretemp) || { echo "coretemp hwmon not found" >&2; exit 1; }
+# Any Nuvoton Super I/O (nct6791 on the old build, nct6799 now). CPU temp is
+# k10temp's Tctl on AMD, coretemp's package sensor on Intel -- temp1 on both.
+H=$(hwmon_by_name 'nct67*') || { echo "nct67xx hwmon not found (is nct6775 loaded?)" >&2; exit 1; }
+C=$(hwmon_by_name k10temp coretemp) || { echo "no k10temp/coretemp hwmon found" >&2; exit 1; }
 
 # Which fan headers actually have a tach reading.
 FANS=()
-for i in 1 2 3 4 5; do
+for i in 1 2 3 4 5 6 7; do
   [[ -r "$H/fan${i}_input" ]] && (( $(cat "$H/fan${i}_input") > 0 )) && FANS+=("$i")
 done
 (( ${#FANS[@]} )) || { echo "no spinning fans detected" >&2; exit 1; }
@@ -52,8 +58,10 @@ while (( SECONDS - start < DUR )); do
   fi
   row="$((SECONDS-start)),$cpu,${gt:-},${gw:-},${gu:-},${gf:-}"
   for i in "${FANS[@]}"; do
+    # An RPM-only header (fan5 = CPU_OPT on the ASUS board) has no pwm file;
+    # leave its duty blank rather than reporting a false 0.
     p=$(cat "$H/pwm${i}" 2>/dev/null)
-    row+=",$(cat "$H/fan${i}_input" 2>/dev/null),$(( ${p:-0} * 100 / 255 ))"
+    row+=",$(cat "$H/fan${i}_input" 2>/dev/null),${p:+$(( p * 100 / 255 ))}"
   done
   echo "$row" >> "$OUT"
   sleep 3

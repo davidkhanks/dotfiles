@@ -16,12 +16,21 @@
 [devices]
 593bdb117561a36b0afc54173ffadf5bb3583648d675bd984c4ed62a6b86654d = "nvme0"
 943a2fb440348a3741c69f25efd493c13a873123100ced416267f0b0c4969d2e = "nvme1"
-00a4da18625f56275c89e2fcd25a83c08c5ad3326452fa7e252fcc8a89c92493 = "nct6791"
+00a4da18625f56275c89e2fcd25a83c08c5ad3326452fa7e252fcc8a89c92493 = "nct6799"
 3d56d0d9753fcbe48edbccc5b323b1eb63a466a7b9a703574773906edb9fd159 = "NVIDIA GeForce RTX 3070"
 19e098e312e1b1b39163a343ea22b6ea17f18ec1a803ffe0ce44f5bacd6076ee = "Custom Sensors"
 7ceacb40fe051fd1f08b345d62774b18c2a65d4b618e5fa7a3fed1be3cc5822f = "Intel(R) Core(TM) i9-9900K CPU @ 3.60GHz"
 524778e4a6e810a8814e6cf90367bc8d5f8faf67bb9e44758f6219d9ea5d76cf = "iwlwifi_1"
 f42333b13a2853dfb8e516c576470622e74a4659bfffe7ca229f68733beae979 = "pch_cannonlake"
+33f022b13ddcf5eef2951eec6ee8e408eabdf92b3ae22bbc7d2c06decea183cb = "iwlwifi_1"
+bbb68205ed0676eb34f9a716553f180ef3078974595a39aacf71be51f7c983bf = "amdgpu"
+7a4fd652480ce2951fdc99061042cb1902c01b561362b652a2b2eeff7a817528 = "spd5118"
+a68b1620a57bd605b163fb4d3a2544525a22da786bd27358907266168dff7379 = "spd5118"
+64b3f237a273415ae726e95b96c7bcfbac31086178e8d6cea97c9b2ef82734fc = "NVIDIA GeForce RTX 3070"
+913cdd8b7a02ca478767eb70964b775378b6777ba58a9f75c489d83dadbb2855 = "r8169_0_800:00"
+c6874f41f3949ce450af1d5d9d21dbda734975e36327815b4756fd2643829c4d = "prom21_xhci"
+62edcf1e2581548e98b6a8d63d15e717b63da08b27a24d36758ab17b115f2785 = "mt7925_phy0"
+3145e1a42801faf9cf948df8c705afb4859f084c10a7e7c5e4efecb1e0167127 = "AMD Ryzen 7 9800X3D 8-Core Processor"
 
 
 # Legacy690 Option for devices
@@ -52,7 +61,9 @@ f42333b13a2853dfb8e516c576470622e74a4659bfffe7ca229f68733beae979 = "pch_cannonla
 [device-settings.00a4da18625f56275c89e2fcd25a83c08c5ad3326452fa7e252fcc8a89c92493]
 fan1 = { profile_uid = "2409ebeb-124f-4ded-8e7c-280bebe08d0b" }
 fan2 = { profile_uid = "88b625ad-e54d-4e98-9daa-426ecba9c857" }
-fan3 = { profile_uid = "ef417f3f-6ab2-4626-9082-a0c97e5a53c7" }
+fan3 = { profile_uid = "0" }
+fan4 = { profile_uid = "0" }
+fan7 = { profile_uid = "0" }
 
 
 # A list of profiles to be used with each device's settings
@@ -64,35 +75,27 @@ p_type = "Default"
 function = "0"
 
 [[profiles]]
-uid = "ef417f3f-6ab2-4626-9082-a0c97e5a53c7"
-name = "CPU Secondary (quiet)"
-p_type = "Graph"
-speed_profile = [[30.0, 15], [95.0, 15], [97.0, 60], [100.0, 100]]
-temp_source = { temp_name = "temp1", device_uid = "7ceacb40fe051fd1f08b345d62774b18c2a65d4b618e5fa7a3fed1be3cc5822f" }
-function_uid = "9958a99a-980c-4168-92d6-fbaf21849db1"
-
-[[profiles]]
 uid = "88b625ad-e54d-4e98-9daa-426ecba9c857"
-name = "CPU Main"
+name = "CPU Cooler"
 p_type = "Graph"
-speed_profile = [[30.0, 20], [50.0, 30], [65.0, 50], [75.0, 70], [85.0, 100]]
-temp_source = { temp_name = "temp1", device_uid = "7ceacb40fe051fd1f08b345d62774b18c2a65d4b618e5fa7a3fed1be3cc5822f" }
+speed_profile = [[40.0, 20], [60.0, 25], [70.0, 40], [80.0, 60], [88.0, 85], [92.0, 100]]
+temp_source = { temp_name = "temp1", device_uid = "3145e1a42801faf9cf948df8c705afb4859f084c10a7e7c5e4efecb1e0167127" }
 function_uid = "9650ddd2-b468-4667-802a-8b05b8a04d4f"
 
 [[profiles]]
 uid = "af6ae3db-5f5b-43df-bebb-a139a616180c"
 name = "Case (CPU leg)"
 p_type = "Graph"
-speed_profile = [[30.0, 15], [50.0, 25], [65.0, 40], [80.0, 65], [90.0, 90]]
-temp_source = { temp_name = "temp1", device_uid = "7ceacb40fe051fd1f08b345d62774b18c2a65d4b618e5fa7a3fed1be3cc5822f" }
+speed_profile = [[40.0, 15], [60.0, 20], [75.0, 35], [85.0, 60], [92.0, 90]]
+temp_source = { temp_name = "temp1", device_uid = "3145e1a42801faf9cf948df8c705afb4859f084c10a7e7c5e4efecb1e0167127" }
 function_uid = "9650ddd2-b468-4667-802a-8b05b8a04d4f"
 
 [[profiles]]
 uid = "1cb4ca24-e71d-455c-bdb0-f86644722ba5"
 name = "Case (GPU leg)"
 p_type = "Graph"
-speed_profile = [[30.0, 15], [50.0, 25], [65.0, 45], [75.0, 70], [85.0, 100]]
-temp_source = { temp_name = "GPU Temp", device_uid = "3d56d0d9753fcbe48edbccc5b323b1eb63a466a7b9a703574773906edb9fd159" }
+speed_profile = [[40.0, 15], [55.0, 20], [65.0, 35], [75.0, 60], [83.0, 100]]
+temp_source = { temp_name = "GPU Temp", device_uid = "64b3f237a273415ae726e95b96c7bcfbac31086178e8d6cea97c9b2ef82734fc" }
 function_uid = "9650ddd2-b468-4667-802a-8b05b8a04d4f"
 
 [[profiles]]
@@ -121,20 +124,6 @@ step_size_min_decreasing = 0
 step_size_max_decreasing = 0
 response_delay = 8
 deviance = 3.0
-only_downward = false
-threshold_hopping = true
-bypass_min_at_extremes = false
-
-[[functions]]
-uid = "9958a99a-980c-4168-92d6-fbaf21849db1"
-name = "Responsive (fan3 emergency)"
-f_type = "Standard"
-duty_minimum = 1
-duty_maximum = 100
-step_size_min_decreasing = 0
-step_size_max_decreasing = 0
-response_delay = 2
-deviance = 1.0
 only_downward = false
 threshold_hopping = true
 bypass_min_at_extremes = false

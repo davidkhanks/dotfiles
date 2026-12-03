@@ -4,8 +4,8 @@ Machine-specific files for this desktop. **Nothing here is portable.**
 
 | | |
 |---|---|
-| Board | ASRock Z390 Phantom Gaming-ITX/ac (mini-ITX) |
-| CPU | Intel i9-9900K |
+| Board | ASUS TUF GAMING B850M-PLUS WIFI7 (rebuilt 2026-12; was ASRock Z390 ITX) |
+| CPU | AMD Ryzen 7 9800X3D (was Intel i9-9900K) |
 | GPU | NVIDIA RTX 3070 |
 | Storage | SATA SSD 466G (Omarchy) · Intel 660p 1TB (Windows) · WD Blue SN550 1TB (CachyOS) |
 
@@ -32,12 +32,19 @@ applied with `host-config` rather than symlinked.
 
 `config.toml` is host-locked for two independent reasons:
 
-1. **Device UIDs are hardware-derived.** `[device-settings]` keys on a UID
-   computed from the specific device — the nct6791 here is
-   `00a4da18…`, and it would differ elsewhere.
-2. **The curves are tuned to these exact fans.** They depend on `fan3`'s
-   measured ~815 RPM floor and on `fan2` being the quieter of the two CPU fans.
-   Applying them to different hardware would be meaningless at best.
+1. **Device UIDs are hardware-derived** — mostly. `[device-settings]` keys on
+   UIDs computed per device, so the CPU and GPU entries differ on every
+   machine. The Super I/O is the exception that bit us: its UID (`00a4da18…`)
+   comes from the driver and platform path, so the old nct6791 and the new
+   nct6799 share it. After the 2026-12 rebuild the old fan settings therefore
+   applied to the new board while pointing at a CPU that no longer existed,
+   and the fans sat at a fixed 60%. See `docs/thermals.md`.
+2. **The curves are tuned to these exact fans.** They depend on `fan2`'s
+   measured ~380 RPM floor and on `fan5` (CPU_OPT) mirroring it. Applying them
+   to different hardware would be meaningless at best.
+
+**After any hardware change, re-measure and rewrite the curves** — a matching
+UID is not evidence that the config still fits.
 
 Restoring another host's copy here, or this one elsewhere, is always wrong.
 
