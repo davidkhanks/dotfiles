@@ -83,8 +83,29 @@
   },
 
   // ---------------------------------------------------------------------
+  // Restore Workspace Numbers  (System > Restore Workspace Numbers)
+  //
+  // Puts workspaces that moved off a closed laptop panel or an unplugged
+  // monitor back on their original numbers. hypr/workspace-slots.lua already
+  // does this after every monitor change; this row re-runs it for the case it
+  // skips -- the original number was taken at the time, and has since been
+  // freed. Only workspaces Omarchy recorded as moved are touched.
+  //
+  // No terminal: it has nothing to say. Icon U+F0570 (view-grid), rendered
+  // from JetBrainsMonoNerdFont-Regular.ttf to check it.
+  // ---------------------------------------------------------------------
+  "system.workspace-slots": {
+    "icon": "󰕰",
+    "label": "Restore Workspace Numbers",
+    "description": "Move workspaces back to their numbers after clamshell or unplugging a monitor — dock lid external display",
+    "aliases": ["workspace-slots", "fix-workspaces", "restore-workspaces"],
+    "action": "hyprctl eval 'o.workspaces.reslot()'"
+  },
+
+  // ---------------------------------------------------------------------
   // System menu order: Screensaver, Lock, Reset Network, Device Check,
-  // Compliance Check, Suspend, Hibernate, Logout, Reboot, Shutdown.
+  // Compliance Check, Restore Workspace Numbers, Suspend, Hibernate, Logout,
+  // Reboot, Shutdown.
   //
   // The menu has no order field: rows keep the position where they were
   // first defined, defaults first, and overriding an id doesn't move it. So

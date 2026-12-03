@@ -130,3 +130,10 @@ o.bind("SUPER + ALT + comma", "Invoke or focus last notification", { ipc = "noti
 --
 -- Primary paste is per-toolkit, so anything that implements it itself rather
 -- than through GTK needs its own setting; the terminals are the ones to check.
+
+-- Workspace numbers survive clamshell: when the lid closes (or a monitor is
+-- unplugged), each moved workspace keeps its number on the remaining monitor
+-- instead of being appended after that monitor's own. Not a binding, but this
+-- is the stowed file that loads after Omarchy's defaults -- see the module.
+-- `omarchy refresh config hypr/bindings.lua` overwrites this file; re-add it.
+require("hypr.workspace-slots")
