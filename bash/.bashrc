@@ -134,6 +134,10 @@ pk() {
   echo "$pids" | xargs -r kill -"$sig" && echo "pk: sent SIG$sig to $(echo $pids | tr '\n' ' ')"
 }
 
+# Machine-local additions that must not be published (work aliases and the
+# like). The file is untracked and optional.
+[[ -r "$HOME/.bashrc.local" ]] && source "$HOME/.bashrc.local"
+
 # --- ble.sh, part two -------------------------------------------------------
 # Must be the LAST line: attaching hands ble.sh the line editor, and anything
 # registering a prompt hook afterwards would be invisible to it.
