@@ -37,6 +37,7 @@ own without re-answering every run.
 | `brave` | Brave via Omarchy's installer, set as the default browser |
 | `webapps` | launchers for sites with no Linux desktop app (Linear) |
 | `airpods` | third-party shell plugin plus its compiled `librepods` daemon |
+| `airdrop` | AirDrop with iPhones: the `omdrop` bar plugin plus the `omdrop-owl` Wi-Fi backend (AUR), the receiver's ufw rule. Only on cards `owly doctor` reports ready; Intel cards drop Wi-Fi while visible (off by default) |
 | `hyprmoncfg` | third-party plugin + AUR binary for auto-switching monitor profiles |
 | `omasettings` | third-party settings GUI for Omarchy config |
 | `omastats` | third-party system monitor bar widget (CPU/GPU/mem/net/temp) |
@@ -78,7 +79,7 @@ touch — Tailscale ACLs can require periodic re-authentication, which would
 narrow the gap, and the two approaches can coexist. Full reasoning in
 [`docs/remote-access.md`](docs/remote-access.md).
 
-Each third-party plugin (`airpods`, `hyprmoncfg`, `omasettings`, `omastats`,
+Each third-party plugin (`airpods`, `airdrop`, `hyprmoncfg`, `omasettings`, `omastats`,
 `keyboard_brightness`, `storage_analyzer`, `tuxedo_todo`)
 is its own module because its QML runs **unsandboxed inside the long-lived
 `omarchy-shell` process** — `omarchy plugin add` refuses without `--yes` for

@@ -360,6 +360,20 @@ AIRPODS_PLUGIN_URL="https://github.com/thisisgm/omarchy-pods"
 AIRPODS_PLUGIN_ID="io.github.thisisgm.omapods"
 PACKAGES_AIRPODS=(cmake ninja qt6-connectivity qt6-tools qt6-declarative pkgconf libpulse)
 
+# AirDrop to and from iPhones. Two halves that must both be present:
+#   omdrop-owl  -- the radio backend: AWDL (the Wi-Fi link AirDrop runs on) in
+#                  software, through Owly's `owlyd`. Only for cards on Owly's
+#                  supported list, which `owly doctor` checks; step_airdrop
+#                  stops there when it does not say "ready". It conflicts with
+#                  brcmfmac-awdl-dkms, the backend for Apple Silicon Macs.
+#   omdrop      -- the bar plugin: panel, receiver service, `omdrop` command.
+# On Intel cards Owly runs in EXCLUSIVE mode: Wi-Fi is down while omdrop is
+# visible and comes back when it is turned off. Docked on ethernet that costs
+# nothing; on Wi-Fi alone the machine is offline for the transfer.
+AIRDROP_PLUGIN_URL="https://github.com/netmojo-systems/omdrop-plugin.git"
+AIRDROP_PLUGIN_ID="netmojo.omdrop"
+AUR_AIRDROP=(omdrop-owl)
+
 # Kernel modules that must be present at every boot.
 #   nct6775 -- Nuvoton NCT6791D Super I/O on this ASRock board. Without it
 #              there are no fan/PWM hwmon entries at all and CoolerControl has
@@ -397,7 +411,7 @@ HOST_FILES=(
 # different things (no fan control on a laptop, for instance), and neither
 # should have to re-answer the prompts on every run.
 BOOTSTRAP_CONF="${BOOTSTRAP_CONF:-$DOTFILES_DIR/bootstrap.conf}"
-MODULE_KEYS=(yubikey coolercontrol slack brave webapps airpods hyprmoncfg omasettings omastats keyboard_brightness storage_analyzer tuxedo_todo claude_desktop claude_plugins blesh gaming tailscale smb_shares rdp ssh_server herdr_nav work_repos work_setup nvim_default nvim_sync antivirus)
+MODULE_KEYS=(yubikey coolercontrol slack brave webapps airpods airdrop hyprmoncfg omasettings omastats keyboard_brightness storage_analyzer tuxedo_todo claude_desktop claude_plugins blesh gaming tailscale smb_shares rdp ssh_server herdr_nav work_repos work_setup nvim_default nvim_sync antivirus)
 declare -A MODULE_ENABLED=()
 
 module_desc() {
@@ -408,6 +422,7 @@ module_desc() {
     brave)         echo "Brave browser, set as the default" ;;
     webapps)       echo "Web app launchers for sites with no Linux desktop app" ;;
     airpods)       echo "AirPods bar widget (third-party shell plugin + compiled daemon)" ;;
+    airdrop)       echo "AirDrop with iPhones: omdrop plugin + Owly Wi-Fi backend (supported cards only)" ;;
     hyprmoncfg)    echo "Monitor profiles that auto-switch on hotplug (third-party plugin)" ;;
     omasettings)   echo "GUI settings window for Omarchy config (third-party plugin)" ;;
     omastats)      echo "System monitor bar widget (third-party plugin)" ;;
@@ -437,7 +452,9 @@ module_desc() {
 # file that this repo deliberately does not carry.
 # antivirus defaults off: it exists for a compliance requirement, not because
 # signature AV protects a Linux desktop much, so a machine opts in.
-module_default() { case "$1" in nvim_sync|gaming|smb_shares|ssh_server|antivirus) echo no ;; *) echo yes ;; esac; }
+# airdrop defaults off: it only works on Wi-Fi cards Owly supports, and the
+# backend package conflicts with the one an Apple Silicon Mac would need.
+module_default() { case "$1" in nvim_sync|gaming|smb_shares|ssh_server|antivirus|airdrop) echo no ;; *) echo yes ;; esac; }
 
 enabled() { [[ "${MODULE_ENABLED[$1]:-no}" == yes ]]; }
 
@@ -678,6 +695,7 @@ step_aur_packages() {
   local -a want=()
   enabled slack         && want+=("${AUR_SLACK[@]}")
   enabled hyprmoncfg    && want+=("${AUR_HYPRMONCFG[@]}")
+  enabled airdrop       && want+=("${AUR_AIRDROP[@]}")
   enabled tuxedo_todo   && want+=("${AUR_TUXEDO[@]}")
   enabled work_setup    && want+=("${AUR_WORK[@]}")
   # Only when the distro has no repo package -- step_packages already took it
@@ -2252,6 +2270,80 @@ step_airpods() {
      A newly added plugin needs 'omarchy restart shell' before it renders."
 }
 
+step_airdrop() {
+  enabled airdrop || return 0
+  section "AirDrop (omdrop)"
+
+  # The backend comes from step_aur_packages, which runs earlier.
+  if ! have owly; then
+    fail "owly missing (the omdrop-owl AUR install did not run or failed)"
+    return 0
+  fi
+
+  # Owly's own check of this Wi-Fi card. It exits 0 either way, so the verdict
+  # is read from its output: a line that is exactly "ready". Matched in bash,
+  # not through `grep -q` in a pipeline (see CLAUDE.md).
+  local doctor mode
+  doctor="$(owly doctor </dev/null 2>&1 || true)"
+  if [[ $'\n'"$doctor"$'\n' != *$'\n'ready$'\n'* ]]; then
+    note "owly doctor does not report this Wi-Fi card as ready for AirDrop:
+$doctor"
+    skip "Wi-Fi card not ready for AirDrop; plugin not installed"
+    return 0
+  fi
+  mode="$(awk '$1 == "mode" { $1 = ""; sub(/^ +/, ""); print; exit }' <<<"$doctor")"
+  ok "Wi-Fi card ready (${mode:-mode unknown})"
+
+  ensure_plugin "$AIRDROP_PLUGIN_ID" "$AIRDROP_PLUGIN_URL"
+
+  # `omdrop setup` puts the command at ~/.local/bin/omdrop and creates the
+  # receiver service and this machine's AirDrop certificate. It is safe to
+  # re-run, but only the command's presence is checked so a second run of this
+  # script reports nothing to do.
+  local dir="$HOME/.config/omarchy/plugins/$AIRDROP_PLUGIN_ID"
+  local omdrop="$HOME/.local/bin/omdrop"
+  if [[ -x $omdrop ]]; then
+    ok "omdrop command and receiver set up"
+  elif [[ ! -x $dir/bin/omdrop ]]; then
+    skip "plugin not cloned yet; omdrop setup will run next time"
+  elif acting "run omdrop setup (command, receiver service, certificate)"; then
+    "$dir/bin/omdrop" setup </dev/null >/dev/null 2>&1 \
+      && changed "omdrop set up" || fail "omdrop setup failed"
+  fi
+
+  # The receiver listens on TCP 8771 on awdl0. With ufw enforcing and no rule,
+  # iPhones see this machine but cannot connect. The rule itself is defined by
+  # the plugin (`omdrop firewall install`: link-local only, awdl0 only); this
+  # only decides whether it is needed. ufw's rule files are world-readable.
+  if ! have ufw || ! systemctl is-active --quiet ufw.service \
+     || [[ "$(cat /etc/ufw/ufw.conf 2>/dev/null)" != *ENABLED=yes* ]]; then
+    ok "ufw not enforcing; no firewall rule needed"
+  elif [[ ! -r /etc/ufw/user6.rules ]]; then
+    skip "cannot read ufw rules to check the AirDrop rule"
+  elif [[ "$(</etc/ufw/user6.rules)" == *" 8771 "*"in_awdl0"* ]]; then
+    ok "ufw allows the AirDrop receiver on awdl0"
+  elif [[ ! -x $omdrop ]]; then
+    skip "omdrop command missing; firewall rule will be added next time"
+  elif acting "allow the AirDrop receiver through ufw (TCP 8771, awdl0, link-local)"; then
+    "$omdrop" firewall install >/dev/null && changed "ufw rule added" \
+      || fail "could not add the ufw rule"
+  fi
+
+  # omdrop-core is the Rust version; the plugin's Python fallback is being
+  # retired. `omdrop install-core` builds it from the plugin's core/ in a
+  # floating terminal of its own, so it is suggested rather than run here.
+  if pacman -Qq omdrop-core >/dev/null 2>&1; then
+    ok "omdrop-core installed"
+  else
+    note "omdrop-core (the Rust version omdrop prefers) is not installed. Run: omdrop install-core"
+  fi
+
+  if [[ $mode == exclusive* ]]; then
+    note "AirDrop runs in exclusive mode on this card: Wi-Fi is down while omdrop is
+     visible. A newly added plugin needs 'omarchy restart shell' before it renders."
+  fi
+}
+
 step_ssh_agent() {
   enabled yubikey || return 0
   section "SSH agent (YubiKey)"
@@ -2742,6 +2834,7 @@ main() {
   step_antivirus
   step_primary_paste
   step_airpods
+  step_airdrop
   step_hyprmoncfg
   step_omasettings
   step_omastats
