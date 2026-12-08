@@ -2027,8 +2027,13 @@ step_brave() {
 
   # omarchy-launch-webapp switches on the xdg default and accepts brave*, so
   # setting this also moves every Omarchy webapp over.
+  # Read the default the way omarchy-default-browser writes it, from
+  # mimeapps.list only. Omarchy's desktop-specific list answers every http(s)
+  # query with its omarchy-browser.desktop shim, which forwards to the real
+  # default -- so a plain `xdg-settings get` reports the shim even when Brave
+  # is set, and this step used to propose the change on every run.
   local current
-  current="$(env -u BROWSER xdg-settings get default-web-browser 2>/dev/null)"
+  current="$(env -u BROWSER XDG_CURRENT_DESKTOP= xdg-settings get default-web-browser 2>/dev/null)"
   if [[ "$current" == "$BRAVE_DESKTOP_ID" ]]; then
     ok "brave is the default browser"
   elif ! have brave; then
