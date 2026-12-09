@@ -15,7 +15,7 @@ Two profiles, picked by hostname in `profiles.sh`:
 | Profile | Machine | Wallpaper / `interface_resolution` | Font scale |
 |---|---|---|---|
 | `desktop` | omarchy (ROG PG348Q, 21:9) | 3440x1440 | 2x2 (16x48 cells) |
-| `laptop` | panther (Framework 13, 3:2) | 2880x1920 | 3x3 (24x72 cells) |
+| `laptop` | panther (Framework 13, 3:2) | 1920x1280 | 2x2 (16x48 cells) |
 
 The wallpaper is drawn relative to the screen centre and shown `centered` over
 a matching backdrop. So if the firmware can't give Limine the native mode, the
@@ -26,7 +26,7 @@ only the key hints at the bottom are cut off.
 ```bash
 ./build.sh                    # out/<profile>/davidkhanks-boot.{png,fnt}
 ./test.sh desktop             # QEMU screenshots in out/screenshots/
-./test.sh laptop [3440x1440]
+./test.sh laptop [3440x1440]   # QEMU_MEM=160 to test a tight-memory machine
 ./install.sh --dry-run        # on the target machine
 ./install.sh                  # in a terminal: sudo, backs up limine.conf first
 ./install.sh --uninstall
@@ -50,6 +50,14 @@ drive, so they need no root and never touch `/boot`.
 - **The countdown is on the bottom text row.** `term_margin` would raise it,
   but it also shifts the menu left by the same amount, so the margin stays at
   0 and the key hints sit under the countdown.
+- **Big screen modes need a lot of firmware memory.** With a wallpaper,
+  Limine keeps several full-screen buffers. At the laptop's native 2880x1920
+  the real Framework ran short: the wallpaper showed once, text cells were
+  black, and moving the selection wiped the screen. QEMU reproduces it by
+  starving the VM: 2880x1920 loses the wallpaper at 192 MB, 1920x1280 still
+  works at 160 MB (`QEMU_MEM=160 ./test.sh laptop`). So the laptop runs at
+  1920x1280, which the panel scales up. The desktop's 3440x1440 is nearly as
+  big, so watch for the same symptom there.
 - **Font cells are 8 dots wide.** That's fixed by Limine. The font is
   JetBrains Mono rendered 1-bit in an 8x24 cell and scaled up by the profile.
 

@@ -57,7 +57,7 @@ def main():
     mon = os.path.join(tmp, "mon.sock")
 
     cmd = [
-        "qemu-system-x86_64", "-machine", "q35", "-m", "512",
+        "qemu-system-x86_64", "-machine", "q35", "-m", os.environ.get("QEMU_MEM", "512"),
         "-drive", f"if=pflash,format=raw,readonly=on,file={OVMF_CODE}",
         "-drive", f"if=pflash,format=raw,file={vars_copy}",
         "-drive", f"file=fat:{os.path.abspath(args.esp)},format=raw,if=none,id=esp,readonly=on",

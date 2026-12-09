@@ -29,7 +29,11 @@ FONT = "/usr/share/fonts/TTF/JetBrainsMonoNerdFont-Regular.ttf"
 # term_font_scale in theme.conf (see install.sh's PROFILES).
 PROFILES = {
     "desktop": {"size": (3440, 1440), "ui": 1.0},   # ROG PG348Q, 21:9
-    "laptop": {"size": (2880, 1920), "ui": 1.5},    # Framework 13, 3:2
+    # Framework 13, 3:2, at two-thirds of its 2880x1920 panel. At full size
+    # Limine runs short of firmware memory on the real laptop: the wallpaper
+    # shows once, then text cells go black and a redraw wipes it. In QEMU the
+    # full size needs over 192 MB, 1920x1280 under 160 MB (see README).
+    "laptop": {"size": (1920, 1280), "ui": 1.0},
 }
 
 # ---------------------------------------------------------------- layout ----

@@ -2,8 +2,8 @@
 #   resolution | term_font_scale
 # The resolution is the panel's native one; render.py's PROFILES must agree
 # (its `ui` = font scale / 2).
-profile_resolution() { case $1 in desktop) echo 3440x1440 ;; laptop) echo 2880x1920 ;; esac; }
-profile_font_scale() { case $1 in desktop) echo 2x2 ;; laptop) echo 3x3 ;; esac; }
+profile_resolution() { case $1 in desktop) echo 3440x1440 ;; laptop) echo 1920x1280 ;; esac; }
+profile_font_scale() { case $1 in desktop) echo 2x2 ;; laptop) echo 2x2 ;; esac; }
 # Which profile a hostname gets.
 profile_for_host() { case $1 in omarchy) echo desktop ;; panther) echo laptop ;; *) return 1 ;; esac; }
 
