@@ -31,7 +31,12 @@ only the key hints at the bottom are cut off.
 ./install.sh                  # in a terminal: sudo, backs up limine.conf first
 ./install.sh --uninstall
 ./wallpaper.py [WxH ...]      # matching desktop wallpaper, logo centred
+./wallpaper.py --logo windows 11   # plus an OS logo under it (omarchy,
+                                   # cachyos, windows 11/10, apple)
 ```
+
+The OS logos are glyphs from JetBrains Mono Nerd Font and Omarchy's own icon
+font, both already installed on Omarchy, so no logo files are kept here.
 
 `wallpaper.py` reuses the boot wallpaper's colours and rings for a desktop
 background (default sizes 3440x1440 and 2880x1920, into `out/wallpaper/`).
