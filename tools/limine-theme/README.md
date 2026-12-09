@@ -30,7 +30,13 @@ only the key hints at the bottom are cut off.
 ./install.sh --dry-run        # on the target machine
 ./install.sh                  # in a terminal: sudo, backs up limine.conf first
 ./install.sh --uninstall
+./wallpaper.py [WxH ...]      # matching desktop wallpaper, logo centred
 ```
+
+`wallpaper.py` reuses the boot wallpaper's colours and rings for a desktop
+background (default sizes 3440x1440 and 2880x1920, into `out/wallpaper/`).
+Copy one into `~/.config/omarchy/backgrounds/<theme>/` and pick it with
+`omarchy theme bg set <path>`.
 
 `test.sh` and `qemu-shot.py` boot a scratch ESP directory as a virtual FAT
 drive, so they need no root and never touch `/boot`.
