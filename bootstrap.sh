@@ -1364,6 +1364,24 @@ declare -A OWN_PLUGIN_PLACEMENT=(
   # silently no-opped while BAR_DISABLED also turned the first-party widget
   # off, leaving the bar with no workspace widget at all.
   [davidkhanks.kblayout]="left|--section left --after omarchy.workspaces"
+  # Left with the other small tools, kept off the right so it does not crowd
+  # the clock on the laptop's own screen. Anchors are tried in order (see
+  # place_widget): on a fresh build the third-party neighbours do not exist
+  # yet, so it lands after kblayout and they slot in before it.
+  [davidkhanks.screenshot]="left|--after io.github.anes-03.keyboard-brightness;--after io.github.twiking.omasettings;--after omarchy-tuxedo;--after davidkhanks.kblayout"
+)
+
+# Where third-party bar widgets go, applied by ensure_plugin when it adds or
+# enables the plugin (never on later runs, same rule as OWN_PLUGIN_PLACEMENT).
+# Without an entry a plugin stays wherever its manifest puts it, usually the
+# right section, which on the laptop's own screen overflows into the clock.
+# Target left order: kblayout, tuxedo, omasettings, keyboard light, screenshot.
+# Each value is `omarchy bar move` args, with ;-separated fallbacks for when
+# an anchor is not on the bar (module off, or not installed yet).
+declare -A PLUGIN_PLACEMENT=(
+  [omarchy-tuxedo]="--after davidkhanks.kblayout;--after omarchy.workspaces"
+  [io.github.twiking.omasettings]="--after omarchy-tuxedo;--before davidkhanks.screenshot;--after davidkhanks.kblayout"
+  [io.github.anes-03.keyboard-brightness]="--after io.github.twiking.omasettings;--before davidkhanks.screenshot;--after omarchy-tuxedo;--after davidkhanks.kblayout"
 )
 
 # First-party bar widgets deliberately turned off because something else took
@@ -1404,8 +1422,24 @@ plugin_state() {
 # ./bootstrap.sh` cannot reach. That leaves the plugin cloned and disabled, and
 # a check for the directory then reports "plugin present" on every subsequent
 # run while never enabling it. That is exactly what happened on the desktop.
+# Move a bar widget using the first alternative whose anchor is on the bar.
+# $2 is ;-separated `omarchy bar move` args; `omarchy bar move` exits 1 when
+# its --before/--after target is missing, which is what moves us on. A bare
+# `--section left` is no fallback: it inserts near the start, not the end.
+place_widget() {
+  local id="$1" alt
+  local -a alts
+  IFS=';' read -ra alts <<<"$2"
+  for alt in "${alts[@]}"; do
+    # Unquoted on purpose: $alt is a small set of flags, not a path.
+    omarchy bar move "$id" $alt >/dev/null 2>&1 && return 0
+  done
+  return 1
+}
+
 ensure_plugin() {
   local id="$1" url="$2" state
+  local place="${PLUGIN_PLACEMENT[$id]:-}"
   state="$(plugin_state "$id")"
   case $state in
     enabled)
@@ -1413,8 +1447,12 @@ ensure_plugin() {
       ;;
     disabled)
       if acting "enable $id (already cloned)"; then
-        omarchy plugin enable "$id" && changed "plugin enabled" \
-          || fail "could not enable $id"
+        if omarchy plugin enable "$id"; then
+          if [[ -n $place ]] && ! place_widget "$id" "$place"; then skip "no anchor to place $id; left where it landed"; fi
+          changed "plugin enabled"
+        else
+          fail "could not enable $id"
+        fi
       fi
       ;;
     unknown)
@@ -1422,8 +1460,12 @@ ensure_plugin() {
       ;;
     *)
       if acting "add plugin from $url"; then
-        omarchy plugin add "$url" --enable --yes && changed "plugin added" \
-          || fail "plugin add failed"
+        if omarchy plugin add "$url" --enable --yes; then
+          if [[ -n $place ]] && ! place_widget "$id" "$place"; then skip "no anchor to place $id; left where it landed"; fi
+          changed "plugin added"
+        else
+          fail "plugin add failed"
+        fi
       fi
       ;;
   esac
@@ -1487,8 +1529,7 @@ step_own_plugins() {
       move=""
       [[ $spec == *"|"* ]] && move="${spec#*|}"
       if omarchy plugin enable "$id" "$section"; then
-        # Unquoted on purpose: $move is a small set of flags, not a path.
-        [[ -n $move ]] && omarchy bar move "$id" $move >/dev/null 2>&1
+        if [[ -n $move ]] && ! place_widget "$id" "$move"; then skip "no anchor to place $id; left in $section"; fi
         changed "enabled $id ($section)"
       else
         fail "could not enable $id"
