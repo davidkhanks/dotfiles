@@ -396,6 +396,8 @@ SERVICES=(pcscd.socket coolercontrold.service)
 HOST_FILES=(
   "etc/coolercontrol/config.toml|coolercontrol"
   "etc/systemd/logind.conf.d/30-lid-external-power.conf|"
+  "etc/systemd/logind.conf.d/40-lid-suspend-then-hibernate.conf|"
+  "etc/systemd/sleep.conf.d/30-suspend-then-hibernate.conf|"
   "etc/systemd/system/mnt-spartacus-6TB_Storage.mount|smb_shares"
   "etc/systemd/system/mnt-spartacus-6TB_Storage.automount|smb_shares"
 )
@@ -914,6 +916,8 @@ step_host_files() {
     if [[ ! -e "/$f" ]]; then
       if acting "install /$f from repo"; then
         sudo install -D -m 644 -o root -g root "$root/$f" "/$f"
+        # logind reads its config only at start or reload; reload keeps the session.
+        [[ $f == etc/systemd/logind.conf.d/* ]] && sudo systemctl reload systemd-logind.service || true
         changed "installed /$f"
       fi
       continue
@@ -926,6 +930,7 @@ step_host_files() {
         [[ $f == etc/coolercontrol/* ]] && sudo systemctl stop coolercontrold.service || true
         sudo install -m 644 -o root -g root "$root/$f" "/$f"
         [[ $f == etc/coolercontrol/* ]] && sudo systemctl start coolercontrold.service || true
+        [[ $f == etc/systemd/logind.conf.d/* ]] && sudo systemctl reload systemd-logind.service || true
         changed "restored /$f"
       fi
     else
