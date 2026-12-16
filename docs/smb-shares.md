@@ -134,7 +134,7 @@ error rather than blocking until the server returns. For a media and backup
 share that is the right side of the trade; for something holding a live
 database it would not be.
 
-## Getting it into Nautilus
+## Getting it into the file manager
 
 A kernel CIFS mount under `/mnt` is not a "device", so Nautilus never discovers
 it on its own — it shows removable and GVFS network mounts, not arbitrary
@@ -158,6 +158,25 @@ is unreachable.
 
 Clicking the bookmark is what triggers the mount, so the first click after an
 idle period takes a moment. That is the automount working, not a hang.
+
+### Folio, and Nautilus as a backup
+
+Omarchy 4.6 replaced Nautilus with Folio, which keeps its own pins in
+`~/.config/folio/bookmarks.json` (a JSON array of `{label, uri}`) and does not
+read the GTK file. The same step writes the same entries there, matched on URI
+so a pin renamed in Folio is not added again. Folio, like Nautilus, does not
+discover the kernel mount by itself.
+
+Folio has no Nautilus-style network browsing, but the kernel mount makes that
+irrelevant here: to Folio it is an ordinary folder. Nautilus is still
+installed alongside it (`PACKAGES_FILE_MANAGER_BACKUP`, only where Folio is
+present) as a second file manager in case Folio misbehaves with the server
+unreachable — see [folio#551](https://github.com/omacom/folio/issues/551),
+which is about GVFS mounts rather than this kernel mount, and is untested
+here. Folio stays the default for folders because that comes from
+`/usr/share/applications/mimeapps.list`, which outranks Nautilus's desktop
+file. With the server offline, touching the mount point stalls for the mount
+unit's `TimeoutSec=20` and then fails, in either app.
 
 An alternative to bookmarks is `gio mount smb://spartacus/6TB_Storage`, which
 gives Nautilus a GVFS mount it *does* show natively — but it lands under

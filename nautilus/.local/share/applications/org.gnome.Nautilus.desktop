@@ -1,0 +1,32 @@
+# Nautilus, relabelled. Omarchy 4.6 made Folio the file manager and Nautilus is
+# kept as a backup (PACKAGES_FILE_MANAGER_BACKUP in bootstrap.sh), but both
+# ship Name=Files, so the launcher showed two identical "Files" rows. This
+# copy shadows /usr/share/applications/org.gnome.Nautilus.desktop and differs
+# only in Name (no translations, so it reads "Nautilus" in every locale) and in
+# claiming just inode/directory rather than the archive types too.
+#
+# Folio stays the default for folders: that comes from
+# /usr/share/applications/mimeapps.list, which outranks any desktop file.
+#
+# The file name must stay org.gnome.Nautilus.desktop: DBusActivatable=true
+# activates the app by that id, and it is what shadows the packaged entry.
+# A packaged change to the original will not show up here; diff against it
+# after a big Nautilus update.
+[Desktop Entry]
+Name=Nautilus
+Comment=Access and organize files
+Keywords=folder;manager;explore;disk;filesystem;files;
+Exec=nautilus --new-window %U
+Icon=org.gnome.Nautilus
+Terminal=false
+Type=Application
+DBusActivatable=true
+StartupNotify=true
+Categories=GNOME;GTK;Utility;Core;FileManager;
+MimeType=inode/directory;
+X-GNOME-UsesNotifications=true
+Actions=new-window;
+
+[Desktop Action new-window]
+Name=New Window
+Exec=nautilus --new-window

@@ -39,7 +39,7 @@ DOTFILES_REPO="${DOTFILES_REPO:-https://github.com/davidkhanks/dotfiles.git}"
 DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
 
 # Stow packages, in the order they should be applied.
-STOW_PACKAGES=(bash bin clamav fish foot hypr nvim omarchy slack ssh starship tmux tuxedo)
+STOW_PACKAGES=(bash bin clamav fish foot hypr nautilus nvim omarchy slack ssh starship tmux tuxedo)
 
 # Pacman packages this setup depends on.
 #   stow             -- symlink farm manager for the dotfiles
@@ -113,6 +113,13 @@ PACKAGES_TAILSCALE=(tailscale)
 #   cifs-utils -- mount.cifs, for SMB shares on other tailnet machines
 #   keyutils   -- kernel keyring, used by cifs for credential caching
 PACKAGES_SMB=(cifs-utils keyutils)
+#   nautilus -- a second file manager, installed only where Folio is the
+#               default (Omarchy 4.6 replaced Nautilus with it). A backup for
+#               when Folio misbehaves, e.g. with the share's server offline
+#               (folio#551). Folio stays the default for folders: the default
+#               comes from /usr/share/applications/mimeapps.list, which outranks
+#               the desktop file Nautilus installs.
+PACKAGES_FILE_MANAGER_BACKUP=(nautilus)
 #   clamav -- signature AV for a weekly ~/Downloads scan; SOC 2 evidence
 PACKAGES_ANTIVIRUS=(clamav)
 #   remmina   -- GUI remote desktop client (the Linux answer to the Windows App)
@@ -650,6 +657,9 @@ step_packages() {
   enabled gaming     && want+=("${PACKAGES_GAMING[@]}")
   enabled tailscale  && want+=("${PACKAGES_TAILSCALE[@]}")
   enabled smb_shares && want+=("${PACKAGES_SMB[@]}")
+  if enabled smb_shares && have folio; then
+    want+=("${PACKAGES_FILE_MANAGER_BACKUP[@]}")
+  fi
   enabled antivirus  && want+=("${PACKAGES_ANTIVIRUS[@]}")
   enabled rdp        && want+=("${PACKAGES_RDP[@]}")
   enabled work_setup && want+=("${PACKAGES_WORK[@]}")
@@ -810,6 +820,10 @@ step_stow() {
       # Omarchy's default terminal, so present on every Omarchy box, but the
       # CachyOS drive runs KDE and may not have it.
       foot) have foot || { skip "$pkg (foot not installed)"; continue; } ;;
+      # Relabels Nautilus as "Nautilus" so it is not a second "Files" row
+      # beside Folio. Only meaningful where both are installed, which is where
+      # step_packages adds Nautilus as a backup.
+      nautilus) have nautilus && have folio || { skip "$pkg (Nautilus or Folio not installed)"; continue; } ;;
     esac
     if [[ ! -d "$DOTFILES_DIR/$pkg" ]]; then
       fail "package '$pkg' missing from repo"
@@ -999,14 +1013,19 @@ SMB_AUTOMOUNTS=(
   "mnt-spartacus-6TB_Storage.automount|/mnt/spartacus/6TB_Storage"
 )
 
-# Nautilus sidebar entries for the mounts above. A kernel CIFS mount under /mnt
-# is not a "device", so Nautilus never discovers it on its own -- a bookmark is
-# what puts it in the sidebar. The file is owned and rewritten by Nautilus
-# whenever bookmarks are dragged around, so it is NOT stowed; entries are
-# reapplied from here instead. Same gap step_bar_settings closes for shell.json.
+# File manager sidebar entries for the mounts above. A kernel CIFS mount under
+# /mnt is not a "device", so neither file manager discovers it on its own -- a
+# bookmark is what puts it in the sidebar. Two files, one list:
+#   gtk-3.0/bookmarks   Nautilus (and GTK file dialogs). Lines of "<uri> <label>".
+#   folio/bookmarks.json  Folio, Omarchy's file manager since 4.6. A JSON array
+#                       of {label, uri}. Written only where Folio is installed.
+# Both are owned and rewritten by their app whenever pins are dragged around,
+# so neither is stowed; entries are appended from here instead, never
+# reordered. Same gap step_bar_settings closes for shell.json.
 #
 # Format: <uri> <label>. The label may contain spaces; the URI may not.
 NAUTILUS_BOOKMARKS_FILE="$HOME/.config/gtk-3.0/bookmarks"
+FOLIO_BOOKMARKS_FILE="$HOME/.config/folio/bookmarks.json"
 NAUTILUS_BOOKMARKS=(
   "file:///mnt/spartacus/6TB_Storage Spartacus 6TB"
   "file:///mnt/spartacus/6TB_Storage/Data Spartacus Data"
@@ -1147,7 +1166,7 @@ step_rdp() {
 
 step_nautilus_bookmarks() {
   enabled smb_shares || return 0
-  section "Nautilus bookmarks"
+  section "File manager bookmarks"
   [[ -d "${NAUTILUS_BOOKMARKS_FILE%/*}" ]] || { skip "no GTK config dir"; return 0; }
 
   local entry added=0
@@ -1161,6 +1180,39 @@ step_nautilus_bookmarks() {
     fi
   done
   (( added )) && note "Nautilus picks up new bookmarks immediately; if not, restart it with 'nautilus -q'."
+
+  # Folio: same entries, matched on URI so a pin renamed in Folio is not re-added.
+  have folio || return 0
+  if ! have jq; then
+    skip "jq not installed; Folio bookmarks not checked"
+    return 0
+  fi
+  local uri label json
+  if [[ -f $FOLIO_BOOKMARKS_FILE ]]; then
+    json="$(cat "$FOLIO_BOOKMARKS_FILE")"
+    if ! jq -e 'type == "array"' >/dev/null 2>&1 <<<"$json"; then
+      skip "$FOLIO_BOOKMARKS_FILE is not a JSON array; left untouched"
+      return 0
+    fi
+  else
+    json='[]'
+  fi
+  added=0
+  for entry in "${NAUTILUS_BOOKMARKS[@]}"; do
+    uri="${entry%% *}"; label="${entry#* }"
+    if jq -e --arg u "$uri" 'any(.[]; .uri == $u)' >/dev/null <<<"$json"; then
+      ok "$label pinned in Folio"
+    elif acting "pin $label in Folio"; then
+      json="$(jq --arg u "$uri" --arg l "$label" '. + [{label: $l, uri: $u}]' <<<"$json")"
+      changed "pinned $label in Folio"
+      added=1
+    fi
+  done
+  if (( added )); then
+    mkdir -p "${FOLIO_BOOKMARKS_FILE%/*}"
+    jq --indent 4 . <<<"$json" > "$FOLIO_BOOKMARKS_FILE.tmp" && mv "$FOLIO_BOOKMARKS_FILE.tmp" "$FOLIO_BOOKMARKS_FILE"
+    note "If Folio was open, close and reopen it to see the new pins."
+  fi
   return 0
 }
 
