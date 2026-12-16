@@ -103,9 +103,30 @@
   },
 
   // ---------------------------------------------------------------------
+  // Restart Shell  (System > Restart Shell)
+  //
+  // Restarts the Omarchy shell (bar, notifications, menus) without touching
+  // windows. For when the bar shows stale state -- notably Bluetooth reading
+  // "off" after resuming from hibernation on the laptop: the adapter is torn
+  // down and re-created during resume, and the bar keeps a handle on the old
+  // one while BlueZ reports it powered. No terminal: nothing to show.
+  //
+  // Icon U+F0450 is md-refresh, checked against the cmap of
+  // JetBrainsMonoNerdFont-Regular.ttf; Reboot already uses md-restart. Written
+  // as a literal glyph via Python chr(), like the rows above.
+  // ---------------------------------------------------------------------
+  "system.restart-shell": {
+    "icon": "󰑐",
+    "label": "Restart Shell",
+    "description": "Restart the bar, notifications and menus — stale bluetooth wifi icon widget frozen quickshell",
+    "aliases": ["restart-shell", "shell-restart", "restart-bar"],
+    "action": "omarchy-restart-shell"
+  },
+
+  // ---------------------------------------------------------------------
   // System menu order: Screensaver, Lock, Reset Network, Device Check,
-  // Compliance Check, Restore Workspace Numbers, Suspend, Hibernate, Logout,
-  // Reboot, Shutdown.
+  // Compliance Check, Restore Workspace Numbers, Restart Shell, Suspend,
+  // Hibernate, Logout, Reboot, Shutdown.
   //
   // The menu has no order field: rows keep the position where they were
   // first defined, defaults first, and overriding an id doesn't move it. So
