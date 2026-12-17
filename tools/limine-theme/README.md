@@ -33,6 +33,7 @@ only the key hints at the bottom are cut off.
 ./wallpaper.py [WxH ...]      # matching desktop wallpaper, logo centred
 ./wallpaper.py --logo windows 11   # plus an OS logo under it (omarchy,
                                    # cachyos, windows 11/10, apple)
+./wallpaper.py --palette red  # red logo, red-tinted background; -red suffix
 ```
 
 The OS logos are glyphs from JetBrains Mono Nerd Font and Omarchy's own icon
@@ -76,3 +77,6 @@ drive, so they need no root and never touch `/boot`.
 
 - `assets/logo-clean.svg`: the clean davidkhanks logo, with its C2PA
   provenance metadata stripped.
+- `assets/logo-red.svg`: the red version, made from `logo-clean.svg` by
+  swapping its two colours (#89D5F5 to #FF5A5F, #2376BA to #C1121F), which
+  is the only difference from the original red file apart from its metadata.
