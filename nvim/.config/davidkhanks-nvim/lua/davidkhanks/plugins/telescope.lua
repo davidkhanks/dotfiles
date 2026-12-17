@@ -1,9 +1,12 @@
 return {
 	"nvim-telescope/telescope.nvim",
-	-- Required: the pinned commit below lives only on 0.1.x, so without
-	-- this lazy.nvim clones the default branch and cannot reach it.
-	branch = "0.1.x",
-	commit = "a0bbec21143c7bc5f8bb02e0005fa0b982edc026",
+	-- v0.2.2, on master. 0.1.x calls nvim-treesitter's old master-branch API
+	-- (parsers.ft_to_lang) in the file previewer; this config tracks
+	-- nvim-treesitter's `main` branch, which removed it, so every preview
+	-- threw "attempt to call field 'ft_to_lang' (a nil value)". v0.2.x uses
+	-- vim.treesitter.language.get_lang instead.
+	tag = "v0.2.2",
+	commit = "5255aa27c422de944791318024167ad5d40aad20",
 	dependencies = {
 		{ "nvim-lua/plenary.nvim", commit = "2d9b06177a975543726ce5c73fca176cedbffe9d" },
 		{ "nvim-telescope/telescope-fzf-native.nvim", build = "make" },
