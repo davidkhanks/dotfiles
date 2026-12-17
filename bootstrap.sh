@@ -39,7 +39,7 @@ DOTFILES_REPO="${DOTFILES_REPO:-https://github.com/davidkhanks/dotfiles.git}"
 DOTFILES_DIR="${DOTFILES_DIR:-$HOME/dotfiles}"
 
 # Stow packages, in the order they should be applied.
-STOW_PACKAGES=(bash bin clamav fish foot hypr nautilus nvim omarchy slack ssh starship tmux tuxedo)
+STOW_PACKAGES=(bash bin clamav claude-desktop fish foot hypr nautilus nvim omarchy slack ssh starship tmux tuxedo)
 
 # Pacman packages this setup depends on.
 #   stow             -- symlink farm manager for the dotfiles
@@ -806,6 +806,7 @@ step_stow() {
       slack) enabled slack || { skip "$pkg (module off)"; continue; } ;;
       clamav) enabled antivirus || { skip "$pkg (module off)"; continue; } ;;
       tuxedo) enabled tuxedo_todo || { skip "$pkg (module off)"; continue; } ;;
+      claude-desktop) enabled claude_desktop || { skip "$pkg (module off)"; continue; } ;;
       # Hyprland config and Omarchy branding/hooks have nothing to attach to on
       # a non-Omarchy box that shares this repo (the CachyOS gaming machine).
       # Auto-detected rather than made a module so existing bootstrap.conf
