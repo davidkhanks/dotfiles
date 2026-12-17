@@ -30,13 +30,24 @@ VENDOR_ID=1050                 # Yubico
 POLL_INTERVAL=${YK_POLL_INTERVAL:-0.5}
 GRACE_SAMPLES=${YK_GRACE_SAMPLES:-4}   # 4 x 0.5s = ~2s before notifying
 APP_NAME="YubiKey"
-# media-flash is a USB stick, and it is present in Yaru (the theme in use) as
-# well as Adwaita, so it resolves in both. An icon name that the theme does not
-# carry renders as the missing-icon placeholder -- auth-fingerprint has zero
-# files installed and showed up as pink and black squares.
-ICON=${YK_ICON:-media-flash}
+# Breeze's colour fingerprint, picked by eye from about twenty candidates.
+# It is given as a FILE PATH, not an icon name: the icon theme is Adwaita,
+# which does not inherit from Breeze, so the name alone is not guaranteed to
+# resolve. Breeze is only here as a dependency (breeze-icons, pulled in by
+# kiconthemes), so if it ever goes away this falls back to Adwaita's
+# monochrome fingerprint rather than the missing-icon placeholder.
+#
+# History: media-flash was a USB stick under Yaru; when Omarchy 4.6 dropped
+# Yaru it fell back to AdwaitaLegacy's version, which is an SD card. Check any
+# replacement name exists with: find /usr/share/icons -name '<name>.*'
+ICON_PREFERRED=/usr/share/icons/breeze/apps/48/fingerprint-gui.svg
+if [[ -r $ICON_PREFERRED ]]; then
+  ICON=${YK_ICON:-$ICON_PREFERRED}
+else
+  ICON=${YK_ICON:-auth-fingerprint-symbolic}
+fi
 # Confirmation icon. object-select-symbolic is the only checkmark present in
-# BOTH Yaru (the current icon theme) and Adwaita, and Omarchy themes switch the
+# BOTH Yaru and Adwaita (the current icon theme), and Omarchy themes switch the
 # icon theme -- a name the theme lacks renders as the missing-icon placeholder.
 # Yaru also has emblem-default (a green tick, better looking, Yaru-only) if you
 # never change themes: YK_ICON_OK=emblem-default.
