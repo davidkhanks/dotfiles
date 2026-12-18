@@ -1,6 +1,13 @@
 # Omarchy environment (OMARCHY_PATH + PATH), needed even for non-interactive shells
 [[ -r /usr/share/omarchy/default/bash/env-bootstrap ]] && source /usr/share/omarchy/default/bash/env-bootstrap
 
+# Calm screensaver: the idle service runs `bash -lc omarchy-launch-screensaver`,
+# so this function (above the non-interactive return on purpose) swaps in the
+# slow blue <-> red logo crossfade. Remove it to get the stock effects back.
+if [[ -x "$HOME/.local/bin/fade-screensaver" ]]; then
+  omarchy-launch-screensaver() { "$HOME/.local/bin/fade-screensaver"; }
+fi
+
 # If not running interactively, don't do anything else (leave this above the rc source)
 [[ $- != *i* ]] && return
 

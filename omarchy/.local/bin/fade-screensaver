@@ -1,0 +1,3 @@
+#!/bin/bash
+# Calm blue <-> red logo screensaver (Quickshell). -n keeps it to one instance.
+exec qs -n -p "$HOME/.local/share/fade-screensaver/shell.qml" "$@"
