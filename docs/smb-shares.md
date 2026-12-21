@@ -33,10 +33,10 @@ the single most common blocker for this and it needed no changes.
 
 | | |
 |---|---|
-| shares on the server | `6TB_Storage`, `backup_images` (plus the `C$`/`D$`/`S$` admin shares) |
-| mounted | `//spartacus/6TB_Storage` → `/mnt/spartacus/6TB_Storage` |
+| shares on the server | `6TB_Storage`, `8TB_Storage`, `backup_images` (plus the `C$`/`D$`/`S$` admin shares) |
+| mounted | `//spartacus/6TB_Storage` → `/mnt/spartacus/6TB_Storage`, `//spartacus/8TB_Storage` → `/mnt/spartacus/8TB_Storage` (added 2026-12-20) |
 | account | a dedicated local Windows account, **not** an administrator (`C$` returns `ACCESS_DENIED`) |
-| units | `hosts/panther/etc/systemd/system/mnt-spartacus-6TB_Storage.{mount,automount}` |
+| units | `hosts/panther/etc/systemd/system/mnt-spartacus-{6,8}TB_Storage.{mount,automount}` |
 | module | `smb_shares`, **off by default** |
 
 ### automount, not fstab, and not the .mount

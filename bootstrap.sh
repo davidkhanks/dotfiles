@@ -407,6 +407,8 @@ HOST_FILES=(
   "etc/systemd/sleep.conf.d/30-suspend-then-hibernate.conf|"
   "etc/systemd/system/mnt-spartacus-6TB_Storage.mount|smb_shares"
   "etc/systemd/system/mnt-spartacus-6TB_Storage.automount|smb_shares"
+  "etc/systemd/system/mnt-spartacus-8TB_Storage.mount|smb_shares"
+  "etc/systemd/system/mnt-spartacus-8TB_Storage.automount|smb_shares"
 )
 
 # Work repositories are described by a manifest kept OUTSIDE this repo, because
@@ -1012,6 +1014,7 @@ SMB_CREDENTIALS="/etc/samba/credentials/spartacus"
 # <automount unit>|<mount point>
 SMB_AUTOMOUNTS=(
   "mnt-spartacus-6TB_Storage.automount|/mnt/spartacus/6TB_Storage"
+  "mnt-spartacus-8TB_Storage.automount|/mnt/spartacus/8TB_Storage"
 )
 
 # File manager sidebar entries for the mounts above. A kernel CIFS mount under
@@ -1030,6 +1033,7 @@ FOLIO_BOOKMARKS_FILE="$HOME/.config/folio/bookmarks.json"
 NAUTILUS_BOOKMARKS=(
   "file:///mnt/spartacus/6TB_Storage Spartacus 6TB"
   "file:///mnt/spartacus/6TB_Storage/Data Spartacus Data"
+  "file:///mnt/spartacus/8TB_Storage Spartacus 8TB"
 )
 
 # Gated on the module rather than on the paths existing: these live under an

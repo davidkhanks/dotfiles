@@ -15,6 +15,8 @@ Machine-specific files for this desktop. **Nothing here is portable.**
 etc/coolercontrol/config.toml                        fan curves + device settings
 etc/systemd/system/mnt-spartacus-6TB_Storage.mount       SMB share on spartacus
 etc/systemd/system/mnt-spartacus-6TB_Storage.automount   its automount trigger
+etc/systemd/system/mnt-spartacus-8TB_Storage.mount       SMB share on spartacus (8TB drive)
+etc/systemd/system/mnt-spartacus-8TB_Storage.automount   its automount trigger
 ```
 
 The two mount units are **byte-identical to the pair in `hosts/panther/`** --
