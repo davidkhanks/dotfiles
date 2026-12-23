@@ -65,7 +65,14 @@ STOW_PACKAGES=(bash bin clamav claude-desktop fish foot hypr nautilus nvim omarc
 #                       with it. Without it the nvim config loads but no parser
 #                       installs, so there is no highlighting and nothing says
 #                       why beyond a one-off install error.
-PACKAGES_CORE=(stow git starship tmux fzf neovim tree-sitter-cli)
+#   dnsmasq          -- bin/.local/bin/net-share (System > Network Mode) uses
+#                       NetworkManager's shared mode, which spawns a private
+#                       dnsmasq to hand the router an address. Without the
+#                       binary the share fails with only "ip-config-
+#                       unavailable" in the journal. Do NOT enable
+#                       dnsmasq.service; NM runs its own instance. Core rather
+#                       than a module because bin is stowed on every machine.
+PACKAGES_CORE=(stow git starship tmux fzf neovim tree-sitter-cli dnsmasq)
 #   lxqt-openssh-askpass -- Wayland-native GUI PIN prompt for the hotplug
 #                           reload; gcr-ssh-askpass refuses to run standalone
 #   wl-clipboard     -- wl-copy, how bin/.local/bin/otp delivers a one-time

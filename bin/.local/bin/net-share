@@ -1,0 +1,184 @@
+#!/usr/bin/env bash
+#
+# net-share -- share this PC's Wi-Fi with the home router over Ethernet.
+#
+# WHEN. The modem cannot get online (ISP outage, dead modem, a replacement
+# that cannot be activated) but some Wi-Fi network is reachable from this PC: a
+# neighbourhood hotspot, a phone. Plug this PC's Ethernet into the router's
+# internet/WAN port -- where the modem's cable was -- and run `net-share on`.
+# The router sees the PC as its modem, and the whole house is back online at
+# whatever speed that Wi-Fi gives. `net-share off` puts things back; then
+# move the cable back to the router's LAN side or reconnect the modem.
+#
+# HOW. A NetworkManager profile with ipv4.method=shared on the Ethernet port.
+# NM then runs a DHCP server on 10.42.0.0/24 and installs its own NAT rules out
+# of whichever connection holds the default route (here, the Wi-Fi). ufw's
+# default forward policy is DROP, which silently eats the router's traffic
+# even with NAT in place, so `on` adds a ufw route rule and `off` removes it.
+# ufw's default INCOMING policy also drops the router's DHCP requests (udp/67)
+# and DNS lookups (53) to this PC -- and drops broadcasts without logging, so
+# the only symptom is a router that never gets an address (red light, nothing
+# in dnsmasq's log). `on` opens both on the Ethernet port only.
+#
+# "Share mode" is the profile's autoconnect flag, not whether it is active
+# this second. `on` sets autoconnect=yes at priority 100, so the share
+# outranks the ordinary wired profile and comes back by itself whenever the
+# cable is plugged in -- the first real use ran `on`, then moved the cable to
+# the router's WAN port; the carrier drop deactivated the share and NM
+# auto-started the plain DHCP profile instead. It also survives a reboot.
+# `off` sets autoconnect=no and brings back the ordinary wired profile by
+# name rather than with `nmcli device connect`, which also considers
+# non-autoconnect profiles and could pick this one again.
+#
+# The flip side: while share mode is on, this PC runs a DHCP server on
+# whatever its Ethernet is plugged into. Plugged into the router's LAN side
+# that would be a rogue DHCP server for the house -- always switch back to
+# Normal before moving the cable back.
+#
+# The menu rows live in omarchy/.config/omarchy/extensions/omarchy-menu.jsonc
+# (System > Network Mode).
+
+set -uo pipefail
+
+PROFILE=share-to-router
+
+usage() {
+  printf 'usage: net-share [on|off|status]\n\n'
+  printf '  on      share Wi-Fi out of the Ethernet port (needs sudo for ufw)\n'
+  printf '  off     back to the normal wired connection (needs sudo for ufw)\n'
+  printf '  status  show which mode is active (default; no sudo)\n\n'
+}
+
+say()  { printf '\n\033[1;34m==>\033[0m \033[1m%s\033[0m\n' "$*"; }
+ok()   { printf '    \033[32m✓\033[0m %s\n' "$*"; }
+bad()  { printf '    \033[31m✗\033[0m %s\n' "$*"; }
+note() { printf '      %s\n' "$*"; }
+
+MODE=${1:-status}
+case "$MODE" in
+  on|off|status) ;;
+  -h|--help) usage; exit 0 ;;
+  *) printf 'net-share: unknown argument: %s\n\n' "$MODE" >&2; usage >&2; exit 2 ;;
+esac
+
+# First device of each type. Captured into variables rather than piped into
+# grep -q, which races under pipefail (see CLAUDE.md).
+devices=$(nmcli -t -f DEVICE,TYPE,STATE device)
+eth=$(awk -F: '$2=="ethernet"{print $1; exit}' <<<"$devices")
+wifi=$(awk -F: '$2=="wifi"{print $1; exit}' <<<"$devices")
+wifi_state=$(awk -F: '$2=="wifi"{print $3; exit}' <<<"$devices")
+
+share_mode() {
+  [[ $(nmcli -g connection.autoconnect connection show "$PROFILE" 2>/dev/null) == yes ]]
+}
+active() {
+  [[ $(nmcli -g GENERAL.STATE connection show "$PROFILE" 2>/dev/null) == activated ]]
+}
+carrier() {
+  [[ -n $eth && $(cat "/sys/class/net/$eth/carrier" 2>/dev/null) == 1 ]]
+}
+
+if [[ $MODE == status ]]; then
+  if ! share_mode; then
+    ok "normal mode (not sharing)"
+  elif active; then
+    ok "share mode: sharing Wi-Fi ($wifi) to the router on $eth"
+  elif ! carrier; then
+    bad "share mode is on, but no cable is plugged into $eth"
+  else
+    bad "share mode is on, but $eth is not active yet -- see journalctl -u NetworkManager -n 30"
+  fi
+  exit 0
+fi
+
+if [[ -z $eth || -z $wifi ]]; then
+  bad "need both an Ethernet and a Wi-Fi device (found: ethernet='$eth' wifi='$wifi')"
+  exit 1
+fi
+
+# sudo needs a terminal to prompt on; without one it blocks forever.
+if ! sudo -n true 2>/dev/null && [ ! -t 0 ]; then
+  printf 'net-share: no terminal for the sudo prompt; run this in a terminal.\n' >&2
+  exit 1
+fi
+
+if [[ $MODE == on ]]; then
+  say "Sharing $wifi to the router on $eth"
+
+  if [[ $wifi_state != connected ]]; then
+    bad "Wi-Fi is not connected -- connect to a network first, then run this again"
+    exit 1
+  fi
+  ok "Wi-Fi connected ($(nmcli -g GENERAL.CONNECTION device show "$wifi"))"
+
+  # NM's shared mode spawns its own dnsmasq for DHCP; without the binary the
+  # activation fails with only "ip-config-unavailable" in the journal. Do NOT
+  # enable dnsmasq.service -- NM runs a private instance per shared device.
+  if ! command -v dnsmasq >/dev/null; then
+    bad "dnsmasq is not installed; sharing needs it to hand the router an address"
+    note "install it with: omarchy-pkg-add dnsmasq"
+    exit 1
+  fi
+  ok "dnsmasq installed"
+
+  if ! nmcli -t -f NAME connection show | awk -v p="$PROFILE" '$0==p{f=1} END{exit !f}'; then
+    nmcli connection add type ethernet ifname "$eth" con-name "$PROFILE" \
+      ipv4.method shared ipv6.method ignore connection.autoconnect no >/dev/null \
+      || { bad "could not create the $PROFILE profile"; exit 1; }
+    ok "created the $PROFILE profile"
+  fi
+  nmcli connection modify "$PROFILE" connection.interface-name "$eth" \
+    connection.autoconnect yes connection.autoconnect-priority 100 >/dev/null \
+    || { bad "could not turn on share mode"; exit 1; }
+  ok "share mode on (it restarts by itself whenever the cable is plugged in)"
+
+  if sudo ufw route allow in on "$eth" out on "$wifi" >/dev/null \
+     && sudo ufw allow in on "$eth" to any port 67 proto udp >/dev/null \
+     && sudo ufw allow in on "$eth" to any port 53 >/dev/null; then
+    ok "firewall lets the router get an address, look up names and get through"
+  else
+    bad "could not add the ufw rules; the router may get no address or traffic"
+  fi
+
+  if ! carrier; then
+    ok "no cable in $eth yet -- sharing starts as soon as one is plugged in"
+  elif nmcli connection up "$PROFILE" >/dev/null; then
+    ok "sharing is running on $eth"
+  else
+    bad "could not activate $PROFILE"
+    note "see: journalctl -u NetworkManager -n 30"
+    note "share mode stays on; run net-share off to undo it"
+    exit 1
+  fi
+  note "This PC's Ethernet goes in the router's internet/WAN port. Restart the"
+  note "router once it is plugged in. Keep this PC on and awake."
+  note "Switch back to Normal BEFORE moving the cable back to the LAN side."
+  exit 0
+fi
+
+# off
+say "Back to the normal wired connection"
+
+nmcli connection modify "$PROFILE" connection.autoconnect no >/dev/null 2>&1
+if active; then
+  nmcli connection down "$PROFILE" >/dev/null && ok "sharing is off"
+else
+  ok "sharing is off"
+fi
+
+sudo ufw route delete allow in on "$eth" out on "$wifi" >/dev/null 2>&1
+sudo ufw delete allow in on "$eth" to any port 67 proto udp >/dev/null 2>&1
+sudo ufw delete allow in on "$eth" to any port 53 >/dev/null 2>&1
+ok "firewall rules for sharing removed"
+
+normal=$(nmcli -t -f NAME,TYPE connection show \
+  | awk -F: -v p="$PROFILE" '$2=="802-3-ethernet" && $1!=p {print $1; exit}')
+if [[ -n $normal ]]; then
+  if nmcli connection up "$normal" >/dev/null 2>&1; then
+    ok "reconnected '$normal'"
+  else
+    note "'$normal' did not come up -- normal if the cable is not plugged into"
+    note "the router's LAN side yet; it reconnects on its own once it is."
+  fi
+fi
+note "Move the cable back to the router's LAN side and reconnect the modem."

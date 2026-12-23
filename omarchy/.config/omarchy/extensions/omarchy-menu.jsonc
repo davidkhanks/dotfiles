@@ -37,6 +37,46 @@
   },
 
   // ---------------------------------------------------------------------
+  // Network Mode  (System > Network Mode)
+  //
+  // Emergency internet for the whole house when the modem cannot get online
+  // but this PC can reach some Wi-Fi (a hotspot, a phone). "Share Wi-Fi to
+  // Router" turns this PC into the router's modem: plug the PC's Ethernet
+  // into the router's internet/WAN port. "Normal" undoes it. The ✓ shows
+  // the MODE (the profile's autoconnect flag), not whether the link is up
+  // this second, so it stays put while the cable is being moved. See
+  // bin/.local/bin/net-share.
+  //
+  // Defined right after Reset Network so it lands above the re-added Suspend
+  // row (rows keep the position where they are first defined). Icons are
+  // U+F0469 router-wireless, U+F0200 ethernet and U+F05A9 wifi, checked
+  // present in JetBrainsMonoNerdFont-Regular.ttf and written as literal
+  // glyphs with Python chr(), as the rows above were.
+  // ---------------------------------------------------------------------
+  "system.network-mode": {
+    "icon": "󰑩",
+    "label": "Network Mode",
+    "description": "Share this PC's Wi-Fi with the router when the modem is down — hotspot internet outage modem dead router wan",
+    "aliases": ["network-mode", "net-share", "share-wifi"]
+  },
+
+  "system.network-mode.normal": {
+    "icon": "󰈀",
+    "label": "Normal (Modem)",
+    "description": "Stop sharing; back to the router's normal wired connection",
+    "checked": "[[ $(nmcli -g connection.autoconnect connection show share-to-router 2>/dev/null) != yes ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'net-share off'"
+  },
+
+  "system.network-mode.share": {
+    "icon": "󰖩",
+    "label": "Share Wi-Fi to Router",
+    "description": "PC's Ethernet goes in the router's WAN port; the router gets internet through this PC's Wi-Fi",
+    "checked": "[[ $(nmcli -g connection.autoconnect connection show share-to-router 2>/dev/null) == yes ]]",
+    "action": "omarchy-launch-floating-terminal-with-presentation 'net-share on'"
+  },
+
+  // ---------------------------------------------------------------------
   // Device Check  (System > Device Check)
   //
   // For "my webcam / headset doesn't show up in Slack". Lists cameras, audio
@@ -124,9 +164,9 @@
   },
 
   // ---------------------------------------------------------------------
-  // System menu order: Screensaver, Lock, Reset Network, Device Check,
-  // Compliance Check, Restore Workspace Numbers, Restart Shell, Suspend,
-  // Hibernate, Logout, Reboot, Shutdown.
+  // System menu order: Screensaver, Lock, Reset Network, Network Mode,
+  // Device Check, Compliance Check, Restore Workspace Numbers, Restart Shell,
+  // Suspend, Hibernate, Logout, Reboot, Shutdown.
   //
   // The menu has no order field: rows keep the position where they were
   // first defined, defaults first, and overriding an id doesn't move it. So
